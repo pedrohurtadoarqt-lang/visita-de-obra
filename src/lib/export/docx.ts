@@ -19,6 +19,17 @@ import {
 import { COLOR, datosRows, fitBox, pairs, paragraphs, titleOf, type ExportInput } from './common'
 
 const FONT = 'Calibri'
+
+/** Lee un PNG en data URL y obtiene sus bytes y tamaño (cabecera IHDR). */
+function dataUrlBytes(url: string) {
+  const bin = atob(url.split(',')[1] ?? '')
+  const data = new Uint8Array(bin.length)
+  for (let i = 0; i < bin.length; i++) data[i] = bin.charCodeAt(i)
+  const dv = new DataView(data.buffer)
+  const width = data.length > 24 ? dv.getUint32(16) : 300
+  const height = data.length > 24 ? dv.getUint32(20) : 100
+  return { data, width, height }
+}
 const noBorder = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' }
 const thin = { style: BorderStyle.SINGLE, size: 4, color: 'D1D5DB' }
 const allThin = { top: thin, bottom: thin, left: thin, right: thin }
@@ -169,14 +180,46 @@ export async function buildDocx(input: ExportInput): Promise<Blob> {
     children.push(p(acta.proximaVisita))
   }
 
-  children.push(new Paragraph({ spacing: { before: 600 }, children: [] }))
-  children.push(
-    new Paragraph({
-      keepNext: true,
-      children: [new TextRun({ text: 'La Dirección Facultativa', size: 21, font: FONT })],
-    }),
-  )
-  children.push(new Paragraph({ spacing: { before: 900 }, keepNext: true, children: [new TextRun({ text: `Fdo.: ${autor || '______________________'}`, size: 21, font: FONT })] }))
+  children.push(h('Firmas'))
+  const sigCell = (a: ExportInput['acta']['asistentes'][number] | undefined) => {
+    if (!a) return new TableCell({ borders: allNone, width: { size: 50, type: WidthType.PERCENTAGE }, children: [new Paragraph('')] })
+    const sig = a.firma ? dataUrlBytes(a.firma) : null
+    return new TableCell({
+      borders: allThin,
+      width: { size: 50, type: WidthType.PERCENTAGE },
+      margins: { top: 80, bottom: 80, left: 120, right: 120 },
+      children: [
+        new Paragraph({ children: [new TextRun({ text: a.nombre, bold: true, size: 20, font: FONT })] }),
+        new Paragraph({ children: [new TextRun({ text: [a.rol, a.empresa].filter(Boolean).join(' · '), size: 16, color: COLOR.grey, font: FONT })] }),
+        sig
+          ? new Paragraph({
+              alignment: AlignmentType.CENTER,
+              spacing: { before: 80, after: 40 },
+              children: [new ImageRun({ type: 'png', data: sig.data, transformation: fitBox(sig.width, sig.height, 220, 60) })],
+            })
+          : new Paragraph({ spacing: { before: 700 }, children: [] }),
+        new Paragraph({
+          children: [
+            new TextRun({
+              text: a.firma && a.firmadoEn ? `Firmado el ${new Date(a.firmadoEn).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' })}` : 'Fdo.:',
+              size: 14,
+              color: COLOR.grey,
+              font: FONT,
+            }),
+          ],
+        }),
+      ],
+    })
+  }
+  if (acta.asistentes.length) {
+    children.push(
+      new Table({
+        width: { size: 100, type: WidthType.PERCENTAGE },
+        rows: pairs(acta.asistentes).map((row) => new TableRow({ cantSplit: true, children: [sigCell(row[0]), sigCell(row[1])] })),
+      }),
+    )
+  }
+  if (autor) children.push(new Paragraph({ spacing: { before: 120 }, children: [new TextRun({ text: `Redactado por: ${autor}`, size: 17, color: COLOR.grey, font: FONT })] }))
 
   const doc = new Document({
     creator: autor || 'Visita de Obra',

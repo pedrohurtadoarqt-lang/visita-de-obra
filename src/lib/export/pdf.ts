@@ -117,14 +117,43 @@ export function buildPdfDefinition(input: ExportInput): TDocumentDefinitions {
     content.push({ text: acta.proximaVisita, style: 'body' })
   }
 
-  content.push({
-    unbreakable: true,
-    margin: [0, 40, 0, 0],
-    stack: [
-      { text: 'La Dirección Facultativa', style: 'body' },
-      { text: `Fdo.: ${autor || '______________________'}`, style: 'body', margin: [0, 50, 0, 0] },
-    ],
-  })
+  content.push(h('Firmas'))
+  if (acta.asistentes.length) {
+    const box = (a: (typeof acta.asistentes)[number]): Content => ({
+      unbreakable: true,
+      margin: [0, 0, 0, 10],
+      table: {
+        widths: ['*'],
+        body: [
+          [
+            {
+              stack: [
+                { text: a.nombre, bold: true },
+                { text: [a.rol, a.empresa].filter(Boolean).join(' · '), fontSize: 8.5, color: c(COLOR.grey) },
+                a.firma
+                  ? { image: a.firma, fit: [220, 60], alignment: 'center', margin: [0, 6, 0, 2] }
+                  : { text: ' ', margin: [0, 30, 0, 30] },
+                {
+                  text: a.firma && a.firmadoEn ? `Firmado el ${new Date(a.firmadoEn).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' })}` : 'Fdo.:',
+                  fontSize: 7.5,
+                  color: c(COLOR.grey),
+                },
+              ],
+            },
+          ],
+        ],
+      },
+      layout: tableLayout,
+    })
+    content.push({
+      columns: [
+        { width: '*', stack: acta.asistentes.filter((_, i) => i % 2 === 0).map(box) },
+        { width: '*', stack: acta.asistentes.filter((_, i) => i % 2 === 1).map(box) },
+      ],
+      columnGap: 14,
+    })
+  }
+  if (autor) content.push({ text: `Redactado por: ${autor}`, fontSize: 8.5, color: c(COLOR.grey), margin: [0, 6, 0, 0] })
 
   return {
     pageSize: 'A4',

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { SignaturePad } from '../components/SignaturePad'
 import { AutoTextarea, Card, Field, Spinner, TextInput, TopBar } from '../components/ui'
 import { deletePhoto, deleteVisit, getVisit, listPhotos, updateVisit } from '../lib/db'
 import { canShareFiles, deliver, isIOS, prepare, readyFile, shareTitle, type Kind, type Mode } from '../lib/export'
@@ -13,6 +14,7 @@ export function VisitDetail({ id, onBack, onSettings }: { id: string; onBack: ()
   const [progress, setProgress] = useState('')
   const [exporting, setExporting] = useState('')
   const [shareSheet, setShareSheet] = useState(false)
+  const [signing, setSigning] = useState<number | null>(null)
   const [tapAgain, setTapAgain] = useState<{ file: File; mode: Mode } | null>(null)
   const [showTranscript, setShowTranscript] = useState(false)
   const [menu, setMenu] = useState(false)
@@ -78,7 +80,7 @@ export function VisitDetail({ id, onBack, onSettings }: { id: string; onBack: ()
       </button>
       {menu && (
         <div className="absolute right-0 top-12 z-30 w-64 overflow-hidden rounded-xl bg-white text-gray-900 shadow-xl">
-          {visit.utterances && (
+            {visit.utterances && (
             <button
               className="block w-full px-4 py-3 text-left text-base active:bg-gray-100"
               onClick={async () => {
@@ -414,6 +416,46 @@ export function VisitDetail({ id, onBack, onSettings }: { id: string; onBack: ()
           </Field>
         </Card>
 
+        <Card title="Firmas">
+          <p className="text-sm text-gray-500">Cada asistente firma con el dedo. Una vez firmado, el recuadro queda bloqueado.</p>
+          {acta.asistentes.length === 0 && <p className="text-gray-500">Añade asistentes para que puedan firmar.</p>}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {acta.asistentes.map((as, i) => (
+              <div key={i} className="rounded-xl border border-gray-200 p-3">
+                <div className="font-semibold text-gray-900">{as.nombre || 'Sin nombre'}</div>
+                <div className="mb-2 text-sm text-gray-500">{[as.rol, as.empresa].filter(Boolean).join(' · ')}</div>
+                {as.firma ? (
+                  <>
+                    <div className="relative grid h-28 place-items-center rounded-lg bg-gray-50">
+                      <img src={as.firma} alt={`Firma de ${as.nombre}`} className="max-h-24 max-w-full object-contain" />
+                      <span className="absolute right-2 top-2 rounded-full bg-green-100 px-2 py-0.5 text-xs font-bold text-green-800">🔒 Firmado</span>
+                    </div>
+                    <div className="mt-1 flex items-center justify-between text-xs text-gray-500">
+                      <span>{as.firmadoEn ? new Date(as.firmadoEn).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' }) : ''}</span>
+                      <button
+                        className="px-1 py-1 font-semibold text-red-600"
+                        onClick={() => {
+                          if (confirm(`¿Borrar la firma de ${as.nombre} para que vuelva a firmar?`))
+                            setActa((a) => ({ ...a, asistentes: a.asistentes.map((x, k) => (k === i ? { ...x, firma: undefined, firmadoEn: undefined } : x)) }))
+                        }}
+                      >
+                        Corregir firma
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <button
+                    onClick={() => setSigning(i)}
+                    className="grid h-28 w-full place-items-center rounded-lg border-2 border-dashed border-amber-400 text-lg font-bold text-amber-700 active:bg-amber-50"
+                  >
+                    ✍︎ Firmar
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        </Card>
+
         {visit.utterances && (
           <Card title="Transcripción" right={<button className="text-sm font-bold text-amber-700" onClick={() => setShowTranscript((x) => !x)}>{showTranscript ? 'Ocultar' : 'Ver'}</button>}>
             {showTranscript && (
@@ -457,6 +499,17 @@ export function VisitDetail({ id, onBack, onSettings }: { id: string; onBack: ()
           </button>
         </div>
       </div>
+      {signing !== null && acta.asistentes[signing] && (
+        <SignaturePad
+          nombre={acta.asistentes[signing].nombre}
+          onCancel={() => setSigning(null)}
+          onSave={(png) => {
+            const i = signing
+            setSigning(null)
+            setActa((a) => ({ ...a, asistentes: a.asistentes.map((x, k) => (k === i ? { ...x, firma: png, firmadoEn: Date.now() } : x)) }))
+          }}
+        />
+      )}
       {tapAgain && (
         <div className="fixed inset-0 z-50 flex items-end bg-black/60" onClick={() => setTapAgain(null)}>
           <div className="safe-bottom w-full space-y-3 rounded-t-3xl bg-white p-6" onClick={(e) => e.stopPropagation()}>

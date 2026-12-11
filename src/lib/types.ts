@@ -59,6 +59,9 @@ export interface Asistente {
   nombre: string
   rol: string
   empresa: string | null
+  /** Firma manuscrita (PNG data URL) y momento en que se firmó. */
+  firma?: string
+  firmadoEn?: number
 }
 
 export interface FotoActa {
