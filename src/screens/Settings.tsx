@@ -16,13 +16,29 @@ export function Settings({ onBack }: { onBack: () => void }) {
     const f = e.target.files?.[0]
     e.target.value = ''
     if (!f) return
-    const bmp = await createImageBitmap(f)
-    const scale = Math.min(1, 500 / Math.max(bmp.width, bmp.height))
-    const c = document.createElement('canvas')
-    c.width = Math.round(bmp.width * scale)
-    c.height = Math.round(bmp.height * scale)
-    c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height)
-    set('logo', c.toDataURL('image/png'))
+    if (!/^image\//.test(f.type) && !/\.(png|jpe?g|svg|webp|gif|bmp|heic)$/i.test(f.name)) {
+      alert('El logotipo debe ser una imagen (PNG, JPG, SVG…).')
+      return
+    }
+    // Se carga con <img> para admitir también SVG.
+    const url = URL.createObjectURL(f)
+    try {
+      const img = new Image()
+      img.src = url
+      await img.decode()
+      const w0 = img.naturalWidth || 500
+      const h0 = img.naturalHeight || 200
+      const scale = Math.min(500 / w0, 500 / h0, w0 > 500 || h0 > 500 ? 1 : 500 / Math.max(w0, h0))
+      const c = document.createElement('canvas')
+      c.width = Math.max(1, Math.round(w0 * scale))
+      c.height = Math.max(1, Math.round(h0 * scale))
+      c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
+      set('logo', c.toDataURL('image/png'))
+    } catch {
+      alert('No se ha podido leer esa imagen. Prueba con un PNG o JPG.')
+    } finally {
+      URL.revokeObjectURL(url)
+    }
   }
 
   async function makeCode() {
@@ -148,8 +164,13 @@ export function Settings({ onBack }: { onBack: () => void }) {
               </div>
               <div className="flex flex-col gap-2">
                 <label className="cursor-pointer rounded-xl bg-gray-800 px-4 py-2.5 text-center text-base font-bold text-white active:bg-gray-700">
-                  {s.logo ? 'Cambiar' : 'Subir logotipo'}
+                  Desde galería
                   <input type="file" accept="image/*" className="hidden" onChange={onLogo} />
+                </label>
+                <label className="cursor-pointer rounded-xl bg-gray-800 px-4 py-2.5 text-center text-base font-bold text-white active:bg-gray-700">
+                  Desde archivos / Drive
+                  {/* Sin filtro de tipo: así Android abre el selector de archivos (con Drive) y no solo la galería. */}
+                  <input type="file" className="hidden" onChange={onLogo} />
                 </label>
                 {s.logo && (
                   <button onClick={() => set('logo', '')} className="text-sm text-red-600">
