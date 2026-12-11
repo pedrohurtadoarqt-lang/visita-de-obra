@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AutoTextarea, Card, Field, Spinner, TextInput, TopBar } from '../components/ui'
 import { deletePhoto, deleteVisit, getVisit, listPhotos, updateVisit } from '../lib/db'
-import { exportDocx, exportPdf } from '../lib/export'
+import { canShareFiles, exportDocx, exportPdf, type Mode } from '../lib/export'
 import { onProgress, processVisit } from '../lib/process'
 import { renameEverywhere } from '../lib/prompt'
 import { fmtTime } from '../lib/time'
@@ -11,7 +11,8 @@ export function VisitDetail({ id, onBack, onSettings }: { id: string; onBack: ()
   const [visit, setVisit] = useState<Visit | null>(null)
   const [photos, setPhotos] = useState<PhotoRecord[]>([])
   const [progress, setProgress] = useState('')
-  const [exporting, setExporting] = useState<'' | 'pdf' | 'docx'>('')
+  const [exporting, setExporting] = useState('')
+  const [shareSheet, setShareSheet] = useState(false)
   const [showTranscript, setShowTranscript] = useState(false)
   const [menu, setMenu] = useState(false)
   const saveTimer = useRef<number | undefined>(undefined)
@@ -149,14 +150,15 @@ export function VisitDetail({ id, onBack, onSettings }: { id: string; onBack: ()
   const acta = visit.acta
   const speakerName = new Map(acta.asistentes.filter((a) => a.hablante).map((a) => [a.hablante!, a.nombre]))
 
-  async function doExport(kind: 'pdf' | 'docx') {
-    setExporting(kind)
+  async function doExport(kind: 'pdf' | 'docx', mode: Mode = 'download') {
+    setShareSheet(false)
+    setExporting(kind + mode)
     try {
       clearTimeout(saveTimer.current)
       await updateVisit(id, { acta })
       const v = { ...visit!, acta }
-      if (kind === 'pdf') await exportPdf(v)
-      else await exportDocx(v)
+      if (kind === 'pdf') await exportPdf(v, mode)
+      else await exportDocx(v, mode)
     } catch (e) {
       alert('No se ha podido generar el documento: ' + (e as Error).message)
     } finally {
@@ -191,7 +193,7 @@ export function VisitDetail({ id, onBack, onSettings }: { id: string; onBack: ()
   return (
     <div className="min-h-full bg-gray-100">
       <TopBar title={title} onBack={onBack} right={topRight} />
-      <div className="space-y-4 p-4 pb-36">
+      <div className="space-y-4 p-4 pb-52">
         <Card title="Datos de la obra">
           <Field label="Obra">
             <TextInput value={acta.obra.nombre} onChange={(e) => setActa((a) => ({ ...a, obra: { ...a.obra, nombre: e.target.value } }))} />
@@ -411,22 +413,49 @@ export function VisitDetail({ id, onBack, onSettings }: { id: string; onBack: ()
         )}
       </div>
 
-      <div className="safe-bottom fixed bottom-0 left-0 right-0 z-20 grid grid-cols-2 gap-3 bg-white/95 px-4 pt-3 shadow-[0_-2px_8px_rgba(0,0,0,0.08)]">
-        <button
-          disabled={!!exporting}
-          onClick={() => doExport('pdf')}
-          className="h-16 rounded-2xl bg-red-700 text-lg font-bold text-white active:bg-red-600 disabled:opacity-50"
-        >
-          {exporting === 'pdf' ? 'Generando…' : 'Descargar PDF'}
-        </button>
-        <button
-          disabled={!!exporting}
-          onClick={() => doExport('docx')}
-          className="h-16 rounded-2xl bg-blue-700 text-lg font-bold text-white active:bg-blue-600 disabled:opacity-50"
-        >
-          {exporting === 'docx' ? 'Generando…' : 'Descargar Word'}
-        </button>
+      <div className="safe-bottom fixed bottom-0 left-0 right-0 z-20 space-y-2 bg-white/95 px-4 pt-3 shadow-[0_-2px_8px_rgba(0,0,0,0.08)]">
+        {canShareFiles() && (
+          <button
+            disabled={!!exporting}
+            onClick={() => setShareSheet(true)}
+            className="h-14 w-full rounded-2xl bg-amber-500 text-lg font-bold text-gray-900 active:bg-amber-400 disabled:opacity-50"
+          >
+            {exporting.endsWith('share') ? 'Preparando…' : '↗ Compartir acta (correo, WhatsApp…)'}
+          </button>
+        )}
+        <div className="grid grid-cols-2 gap-3">
+          <button
+            disabled={!!exporting}
+            onClick={() => doExport('pdf')}
+            className="h-14 rounded-2xl bg-red-700 text-lg font-bold text-white active:bg-red-600 disabled:opacity-50"
+          >
+            {exporting === 'pdfdownload' ? 'Generando…' : 'Descargar PDF'}
+          </button>
+          <button
+            disabled={!!exporting}
+            onClick={() => doExport('docx')}
+            className="h-14 rounded-2xl bg-blue-700 text-lg font-bold text-white active:bg-blue-600 disabled:opacity-50"
+          >
+            {exporting === 'docxdownload' ? 'Generando…' : 'Descargar Word'}
+          </button>
+        </div>
       </div>
+      {shareSheet && (
+        <div className="fixed inset-0 z-50 flex items-end bg-black/60" onClick={() => setShareSheet(false)}>
+          <div className="safe-bottom w-full space-y-3 rounded-t-3xl bg-white p-6" onClick={(e) => e.stopPropagation()}>
+            <h2 className="text-xl font-bold text-gray-900">¿En qué formato lo compartes?</h2>
+            <button onClick={() => doExport('pdf', 'share')} className="h-16 w-full rounded-2xl bg-red-700 text-xl font-bold text-white">
+              Compartir PDF
+            </button>
+            <button onClick={() => doExport('docx', 'share')} className="h-16 w-full rounded-2xl bg-blue-700 text-xl font-bold text-white">
+              Compartir Word (editable)
+            </button>
+            <button onClick={() => setShareSheet(false)} className="h-12 w-full text-lg text-gray-600">
+              Cancelar
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
