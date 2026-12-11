@@ -5,6 +5,7 @@ import { hasKeys } from '../lib/settings'
 import { fmtDate, fmtTime } from '../lib/time'
 import type { Visit } from '../lib/types'
 import { TopBar } from '../components/ui'
+import { InstallButton } from '../components/InstallButton'
 
 const STATUS: Record<Visit['status'], { label: string; cls: string }> = {
   recording: { label: 'Grabación interrumpida', cls: 'bg-red-100 text-red-800' },
@@ -70,6 +71,7 @@ export function Home({ onStart, onOpen, onSettings, activeRecording }: {
           <b>Falta configurar las claves de IA.</b> Puedes grabar igualmente; el acta se generará cuando las añadas. Toca para configurarlas.
         </button>
       )}
+      <InstallButton />
       <div className="p-4">
         <button
           onClick={onStart}
