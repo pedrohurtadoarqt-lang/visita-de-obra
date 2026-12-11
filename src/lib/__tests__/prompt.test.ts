@@ -73,3 +73,15 @@ describe('mergeSegments', () => {
     expect(out[0].speaker).toBe('B')
   })
 })
+
+import { DEFAULT_SETTINGS, exportCode, importCode } from '../settings'
+describe('código de configuración', () => {
+  it('se exporta e importa con el mismo PIN y falla con otro', async () => {
+    const s = { ...DEFAULT_SETTINGS, assemblyKey: 'aai-123', anthropicKey: 'sk-ant-xyz', autor: 'Pedro' }
+    const code = await exportCode(s, '1234')
+    expect(code.startsWith('VDO1.')).toBe(true)
+    expect(code).not.toContain('sk-ant')
+    expect((await importCode(code, '1234')).anthropicKey).toBe('sk-ant-xyz')
+    await expect(importCode(code, '9999')).rejects.toThrow('PIN')
+  })
+})

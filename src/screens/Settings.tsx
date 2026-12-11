@@ -1,13 +1,39 @@
 import { useState } from 'react'
 import Anthropic from '@anthropic-ai/sdk'
 import { Card, Field, TextInput, TopBar } from '../components/ui'
-import { loadSettings, saveSettings, type Settings as S } from '../lib/settings'
+import { exportCode, importCode, loadSettings, saveSettings, type Settings as S } from '../lib/settings'
 import { processPending } from '../lib/process'
 
 export function Settings({ onBack }: { onBack: () => void }) {
   const [s, setS] = useState<S>(loadSettings())
   const [show, setShow] = useState(false)
   const [test, setTest] = useState<string>('')
+  const [pin, setPin] = useState('')
+  const [code, setCode] = useState('')
+  const [transferMsg, setTransferMsg] = useState('')
+
+  async function makeCode() {
+    if (pin.length < 4) return setTransferMsg('Elige un PIN de al menos 4 cifras.')
+    const c = await exportCode(s, pin)
+    setCode(c)
+    try {
+      await navigator.clipboard.writeText(c)
+      setTransferMsg('Código copiado. Envíatelo (correo, WhatsApp…) y pégalo en el otro dispositivo con el mismo PIN.')
+    } catch {
+      setTransferMsg('Copia el código de abajo y pégalo en el otro dispositivo con el mismo PIN.')
+    }
+  }
+
+  async function useCode() {
+    try {
+      const imported = await importCode(code, pin)
+      setS(imported)
+      saveSettings(imported)
+      setTransferMsg('✅ Configuración importada y guardada en este dispositivo.')
+    } catch (e) {
+      setTransferMsg('❌ ' + (e as Error).message)
+    }
+  }
   const set = <K extends keyof S>(k: K, v: S[K]) => setS((o) => ({ ...o, [k]: v }))
 
   function save() {
@@ -76,6 +102,30 @@ export function Settings({ onBack }: { onBack: () => void }) {
             Probar conexión
           </button>
           {test && <pre className="whitespace-pre-wrap rounded-lg bg-gray-50 p-3 text-sm">{test}</pre>}
+        </Card>
+        <Card title="Pasar la configuración a otro dispositivo">
+          <p className="text-sm text-gray-600">
+            Las claves se quedan guardadas en este dispositivo y no hay que volver a meterlas. Para usarlas en otro móvil
+            (o en la app instalada si las metiste en Safari), genera aquí un código protegido con un PIN y pégalo allí.
+          </p>
+          <Field label="PIN (mín. 4 cifras)">
+            <TextInput inputMode="numeric" type="password" value={pin} onChange={(e) => setPin(e.target.value)} />
+          </Field>
+          <div className="grid grid-cols-2 gap-2">
+            <button onClick={makeCode} className="rounded-xl bg-gray-800 py-3 text-base font-bold text-white active:bg-gray-700">
+              Generar código
+            </button>
+            <button onClick={useCode} disabled={!code.trim()} className="rounded-xl bg-gray-200 py-3 text-base font-bold text-gray-900 disabled:opacity-50">
+              Importar código
+            </button>
+          </div>
+          <textarea
+            className="h-24 w-full rounded-lg border border-gray-300 p-2 font-mono text-xs"
+            placeholder="Pega aquí el código VDO1…"
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+          />
+          {transferMsg && <p className="text-sm">{transferMsg}</p>}
         </Card>
         <Card title="Datos del acta">
           <Field label="Empresa o estudio (cabecera)">

@@ -5,19 +5,23 @@ interface VdoDB extends DBSchema {
   visits: { key: string; value: Visit }
   chunks: { key: [string, number, number]; value: AudioChunk; indexes: { byVisit: string } }
   photos: { key: string; value: PhotoRecord; indexes: { byVisit: string } }
+  kv: { key: string; value: unknown }
 }
 
 let dbp: Promise<IDBPDatabase<VdoDB>> | null = null
 
 export function db() {
   if (!dbp) {
-    dbp = openDB<VdoDB>('visita-de-obra', 1, {
-      upgrade(d) {
-        d.createObjectStore('visits', { keyPath: 'id' })
-        const c = d.createObjectStore('chunks', { keyPath: ['visitId', 'segment', 'seq'] })
-        c.createIndex('byVisit', 'visitId')
-        const p = d.createObjectStore('photos', { keyPath: 'id' })
-        p.createIndex('byVisit', 'visitId')
+    dbp = openDB<VdoDB>('visita-de-obra', 2, {
+      upgrade(d, oldVersion) {
+        if (oldVersion < 1) {
+          d.createObjectStore('visits', { keyPath: 'id' })
+          const c = d.createObjectStore('chunks', { keyPath: ['visitId', 'segment', 'seq'] })
+          c.createIndex('byVisit', 'visitId')
+          const p = d.createObjectStore('photos', { keyPath: 'id' })
+          p.createIndex('byVisit', 'visitId')
+        }
+        if (oldVersion < 2) d.createObjectStore('kv')
       },
     })
     // Pide almacenamiento persistente para que el navegador no borre grabaciones.
@@ -89,4 +93,12 @@ export async function deleteVisit(id: string) {
     await tx.objectStore('photos').delete(k)
   }
   await tx.done
+}
+
+export async function kvGet<T>(key: string): Promise<T | undefined> {
+  return (await (await db()).get('kv', key)) as T | undefined
+}
+
+export async function kvSet(key: string, value: unknown) {
+  await (await db()).put('kv', value, key)
 }

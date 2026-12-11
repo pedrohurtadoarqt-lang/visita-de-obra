@@ -6,6 +6,7 @@ import { fmtDate, fmtTime } from '../lib/time'
 import type { Visit } from '../lib/types'
 import { TopBar } from '../components/ui'
 import { InstallButton } from '../components/InstallButton'
+import { isInstalled, platform } from '../lib/install'
 
 const STATUS: Record<Visit['status'], { label: string; cls: string }> = {
   recording: { label: 'Grabación interrumpida', cls: 'bg-red-100 text-red-800' },
@@ -69,6 +70,12 @@ export function Home({ onStart, onOpen, onSettings, activeRecording }: {
       {!keys && (
         <button onClick={onSettings} className="m-4 mb-0 rounded-xl bg-yellow-100 p-4 text-left text-base text-yellow-900">
           <b>Falta configurar las claves de IA.</b> Puedes grabar igualmente; el acta se generará cuando las añadas. Toca para configurarlas.
+          {isInstalled() && platform().startsWith('ios') && (
+            <span className="mt-1 block">
+              Si ya las metiste en Safari: en iPhone la app instalada guarda sus datos aparte, así que hay que meterlas una vez aquí
+              (o importar el código de configuración).
+            </span>
+          )}
         </button>
       )}
       <InstallButton />
