@@ -1,0 +1,95 @@
+export type VisitStatus =
+  | 'recording' // grabación en curso (o interrumpida sin cerrar)
+  | 'pending' // grabada, esperando conexión / claves para procesar
+  | 'transcribing'
+  | 'drafting'
+  | 'ready'
+  | 'error'
+
+export interface Segment {
+  /** Índice del tramo de audio (se crea uno nuevo si el sistema corta la grabación). */
+  index: number
+  /** Inicio del tramo en el tiempo de la visita (ms). */
+  offsetMs: number
+  durationMs: number
+  mimeType: string
+  /** Id del trabajo en AssemblyAI, para reanudar tras cerrar la app. */
+  transcriptId?: string
+}
+
+export interface Utterance {
+  speaker: string
+  startMs: number
+  endMs: number
+  text: string
+}
+
+export interface Visit {
+  id: string
+  createdAt: number
+  status: VisitStatus
+  durationMs: number
+  segments: Segment[]
+  error?: string
+  utterances?: Utterance[]
+  acta?: Acta
+  updatedAt: number
+}
+
+export interface PhotoRecord {
+  id: string
+  visitId: string
+  /** Momento de la foto en el tiempo de la grabación (ms). */
+  tMs: number
+  takenAt: number
+  blob: Blob
+  width: number
+  height: number
+}
+
+export interface AudioChunk {
+  visitId: string
+  segment: number
+  seq: number
+  blob: Blob
+}
+
+export interface Asistente {
+  hablante: string | null
+  nombre: string
+  rol: string
+  empresa: string | null
+}
+
+export interface FotoActa {
+  id: string
+  pie: string
+}
+
+export interface SeccionActa {
+  titulo: string
+  contenido: string
+  fotos: FotoActa[]
+}
+
+export interface Acuerdo {
+  descripcion: string
+  responsable: string | null
+  plazo: string | null
+}
+
+export interface Acta {
+  obra: {
+    nombre: string
+    ubicacion: string
+    fecha: string
+    numeroVisita: string | null
+    promotor: string | null
+  }
+  asistentes: Asistente[]
+  resumen: string
+  secciones: SeccionActa[]
+  acuerdos: Acuerdo[]
+  pendientes: string[]
+  proximaVisita: string | null
+}

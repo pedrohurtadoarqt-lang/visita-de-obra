@@ -1,0 +1,172 @@
+import type { Content, TDocumentDefinitions } from 'pdfmake/interfaces'
+import { COLOR, datosRows, fitBox, pairs, paragraphs, titleOf, type ExportInput } from './common'
+
+const c = (hex: string) => '#' + hex
+
+function toDataUrl(data: Uint8Array) {
+  let bin = ''
+  const step = 0x8000
+  for (let i = 0; i < data.length; i += step) bin += String.fromCharCode(...data.subarray(i, i + step))
+  return 'data:image/jpeg;base64,' + btoa(bin)
+}
+
+function h(text: string): Content {
+  return {
+    stack: [
+      { text: text.toUpperCase(), style: 'h1' },
+      { canvas: [{ type: 'line', x1: 0, y1: 2, x2: 515, y2: 2, lineWidth: 1.2, lineColor: c(COLOR.accent) }] },
+    ],
+    margin: [0, 16, 0, 8],
+  }
+}
+
+const tableLayout = {
+  hLineColor: () => '#D1D5DB',
+  vLineColor: () => '#D1D5DB',
+  hLineWidth: () => 0.6,
+  vLineWidth: () => 0.6,
+  paddingTop: () => 4,
+  paddingBottom: () => 4,
+  paddingLeft: () => 6,
+  paddingRight: () => 6,
+}
+
+export function buildPdfDefinition(input: ExportInput): TDocumentDefinitions {
+  const { acta, photos, empresa, autor } = input
+  const content: Content[] = []
+
+  content.push({ text: titleOf(acta), style: 'title' })
+  content.push({
+    table: {
+      widths: [130, '*'],
+      body: datosRows(acta).map(([k, v]) => [
+        { text: k, bold: true, fillColor: c(COLOR.light) },
+        { text: v },
+      ]),
+    },
+    layout: tableLayout,
+  })
+
+  content.push(h('Asistentes'))
+  content.push({
+    table: {
+      headerRows: 1,
+      widths: ['34%', '36%', '30%'],
+      body: [
+        ['Nombre', 'Rol', 'Empresa'].map((t) => ({ text: t, bold: true, fillColor: c(COLOR.light) })),
+        ...acta.asistentes.map((a) => [a.nombre, a.rol, a.empresa ?? '']),
+      ],
+    },
+    layout: tableLayout,
+  })
+
+  if (acta.resumen.trim()) {
+    content.push(h('Resumen'))
+    content.push({ text: acta.resumen, style: 'body' })
+  }
+
+  content.push(h('Desarrollo de la visita'))
+  acta.secciones.forEach((s, i) => {
+    content.push({ text: `${i + 1}. ${s.titulo}`, style: 'h2' })
+    for (const para of paragraphs(s.contenido)) content.push({ text: para, style: 'body' })
+    const fotos = s.fotos.filter((f) => photos.has(f.id))
+    for (const row of pairs(fotos)) {
+      content.push({
+        columns: [0, 1].map((k) => {
+          const f = row[k]
+          if (!f) return { text: '', width: '*' }
+          const ph = photos.get(f.id)!
+          const box = fitBox(ph.width, ph.height, 245, 190)
+          return {
+            width: '*',
+            stack: [
+              { image: toDataUrl(ph.data), width: box.width, height: box.height, alignment: 'center' },
+              { text: f.pie, style: 'caption' },
+            ],
+          }
+        }),
+        columnGap: 14,
+        margin: [0, 6, 0, 8],
+        unbreakable: true,
+      } as Content)
+    }
+  })
+
+  if (acta.acuerdos.length) {
+    content.push(h('Acuerdos e instrucciones'))
+    content.push({
+      table: {
+        headerRows: 1,
+        widths: ['60%', '22%', '18%'],
+        body: [
+          ['Descripción', 'Responsable', 'Plazo'].map((t) => ({ text: t, bold: true, fillColor: c(COLOR.light) })),
+          ...acta.acuerdos.map((a) => [a.descripcion, a.responsable ?? '', a.plazo ?? '']),
+        ],
+      },
+      layout: tableLayout,
+    })
+  }
+
+  if (acta.pendientes.length) {
+    content.push(h('Temas pendientes'))
+    content.push({ ul: acta.pendientes, style: 'body' })
+  }
+
+  if (acta.proximaVisita) {
+    content.push(h('Próxima visita'))
+    content.push({ text: acta.proximaVisita, style: 'body' })
+  }
+
+  content.push({
+    unbreakable: true,
+    margin: [0, 40, 0, 0],
+    stack: [
+      { text: 'La Dirección Facultativa', style: 'body' },
+      { text: `Fdo.: ${autor || '______________________'}`, style: 'body', margin: [0, 50, 0, 0] },
+    ],
+  })
+
+  return {
+    pageSize: 'A4',
+    pageMargins: [40, 60, 40, 50],
+    info: { title: titleOf(acta), author: autor || 'Visita de Obra' },
+    header: () => ({
+      margin: [40, 24, 40, 0],
+      stack: [
+        {
+          columns: [
+            { text: empresa || 'Acta de visita de obra', bold: true, fontSize: 9, color: c(COLOR.dark) },
+            { text: acta.obra.nombre || '', alignment: 'right', fontSize: 9, color: c(COLOR.grey) },
+          ],
+        },
+        { canvas: [{ type: 'line', x1: 0, y1: 4, x2: 515, y2: 4, lineWidth: 0.8, lineColor: c(COLOR.accent) }] },
+      ],
+    }),
+    footer: (page: number, pages: number) => ({
+      text: `Página ${page} de ${pages}`,
+      alignment: 'right',
+      fontSize: 8,
+      color: c(COLOR.grey),
+      margin: [40, 16, 40, 0],
+    }),
+    content,
+    defaultStyle: { fontSize: 10, lineHeight: 1.25, color: '#1F2937' },
+    styles: {
+      title: { fontSize: 17, bold: true, alignment: 'center', margin: [0, 0, 0, 14], color: c(COLOR.dark) },
+      h1: { fontSize: 11.5, bold: true, color: c(COLOR.dark) },
+      h2: { fontSize: 11, bold: true, color: c(COLOR.accent), margin: [0, 10, 0, 4] },
+      body: { fontSize: 10, alignment: 'justify', margin: [0, 0, 0, 6] },
+      caption: { fontSize: 8.5, italics: true, color: c(COLOR.grey), alignment: 'center', margin: [0, 4, 0, 0] },
+    },
+  }
+}
+
+export async function buildPdf(input: ExportInput): Promise<Blob> {
+  const pdfMake = (await import('pdfmake/build/pdfmake')).default as unknown as {
+    addVirtualFileSystem: (v: unknown) => void
+    createPdf: (d: TDocumentDefinitions) => { getBlob: () => Promise<Blob> }
+  }
+  const vfsMod = (await import('pdfmake/build/vfs_fonts')) as unknown as { default?: unknown }
+  pdfMake.addVirtualFileSystem(vfsMod.default ?? vfsMod)
+  return pdfMake.createPdf(buildPdfDefinition(input)).getBlob()
+}

@@ -1,0 +1,219 @@
+import {
+  AlignmentType,
+  BorderStyle,
+  Document,
+  Footer,
+  Header,
+  ImageRun,
+  Packer,
+  PageNumber,
+  Paragraph,
+  ShadingType,
+  Table,
+  TableCell,
+  TableRow,
+  TextRun,
+  WidthType,
+  HeadingLevel,
+} from 'docx'
+import { COLOR, datosRows, fitBox, pairs, paragraphs, titleOf, type ExportInput } from './common'
+
+const FONT = 'Calibri'
+const noBorder = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' }
+const thin = { style: BorderStyle.SINGLE, size: 4, color: 'D1D5DB' }
+const allThin = { top: thin, bottom: thin, left: thin, right: thin }
+const allNone = { top: noBorder, bottom: noBorder, left: noBorder, right: noBorder }
+
+function h(text: string) {
+  return new Paragraph({
+    heading: HeadingLevel.HEADING_1,
+    spacing: { before: 320, after: 120 },
+    border: { bottom: { style: BorderStyle.SINGLE, size: 8, color: COLOR.accent, space: 2 } },
+    children: [new TextRun({ text: text.toUpperCase(), bold: true, size: 24, color: COLOR.dark, font: FONT })],
+  })
+}
+
+function h2(text: string) {
+  return new Paragraph({
+    heading: HeadingLevel.HEADING_2,
+    spacing: { before: 240, after: 80 },
+    keepNext: true,
+    children: [new TextRun({ text, bold: true, size: 22, color: COLOR.accent, font: FONT })],
+  })
+}
+
+function p(text: string, opts: { italic?: boolean; color?: string } = {}) {
+  return new Paragraph({
+    spacing: { after: 100, line: 276 },
+    alignment: AlignmentType.JUSTIFIED,
+    children: [new TextRun({ text, size: 21, font: FONT, italics: opts.italic, color: opts.color })],
+  })
+}
+
+function cell(text: string, o: { bold?: boolean; fill?: string; width?: number } = {}) {
+  return new TableCell({
+    borders: allThin,
+    width: o.width ? { size: o.width, type: WidthType.PERCENTAGE } : undefined,
+    shading: o.fill ? { type: ShadingType.CLEAR, fill: o.fill, color: 'auto' } : undefined,
+    margins: { top: 60, bottom: 60, left: 100, right: 100 },
+    children: [new Paragraph({ children: [new TextRun({ text, bold: o.bold, size: 20, font: FONT })] })],
+  })
+}
+
+function table(header: string[] | null, rows: string[][], widths: number[]) {
+  const trs: TableRow[] = []
+  if (header) {
+    trs.push(
+      new TableRow({
+        tableHeader: true,
+        children: header.map((t, i) => cell(t, { bold: true, fill: COLOR.light, width: widths[i] })),
+      }),
+    )
+  }
+  for (const r of rows) {
+    trs.push(new TableRow({ cantSplit: true, children: r.map((t, i) => cell(t, { width: widths[i], bold: !header && i === 0, fill: !header && i === 0 ? COLOR.light : undefined })) }))
+  }
+  return new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, rows: trs })
+}
+
+export async function buildDocx(input: ExportInput): Promise<Blob> {
+  const { acta, photos, empresa, autor } = input
+  const children: (Paragraph | Table)[] = []
+
+  children.push(
+    new Paragraph({
+      alignment: AlignmentType.CENTER,
+      spacing: { after: 240 },
+      children: [new TextRun({ text: titleOf(acta), bold: true, size: 32, color: COLOR.dark, font: FONT })],
+    }),
+  )
+  children.push(table(null, datosRows(acta), [28, 72]))
+
+  children.push(h('Asistentes'))
+  children.push(
+    table(
+      ['Nombre', 'Rol', 'Empresa'],
+      acta.asistentes.map((a) => [a.nombre, a.rol, a.empresa ?? '']),
+      [34, 36, 30],
+    ),
+  )
+
+  if (acta.resumen.trim()) {
+    children.push(h('Resumen'))
+    children.push(p(acta.resumen))
+  }
+
+  children.push(h('Desarrollo de la visita'))
+  acta.secciones.forEach((s, i) => {
+    children.push(h2(`${i + 1}. ${s.titulo}`))
+    for (const para of paragraphs(s.contenido)) children.push(p(para))
+    const fotos = s.fotos.filter((f) => photos.has(f.id))
+    for (const row of pairs(fotos)) {
+      children.push(
+        new Table({
+          width: { size: 100, type: WidthType.PERCENTAGE },
+          rows: [
+            new TableRow({
+              cantSplit: true,
+              children: [0, 1].map((k) => {
+                const f = row[k]
+                if (!f) return new TableCell({ borders: allNone, width: { size: 50, type: WidthType.PERCENTAGE }, children: [new Paragraph('')] })
+                const ph = photos.get(f.id)!
+                const box = fitBox(ph.width, ph.height, 300, 240)
+                return new TableCell({
+                  borders: allNone,
+                  width: { size: 50, type: WidthType.PERCENTAGE },
+                  margins: { top: 80, bottom: 80, left: 60, right: 60 },
+                  children: [
+                    new Paragraph({
+                      alignment: AlignmentType.CENTER,
+                      children: [new ImageRun({ type: 'jpg', data: ph.data, transformation: box })],
+                    }),
+                    new Paragraph({
+                      alignment: AlignmentType.CENTER,
+                      spacing: { before: 60 },
+                      children: [new TextRun({ text: f.pie, italics: true, size: 18, color: COLOR.grey, font: FONT })],
+                    }),
+                  ],
+                })
+              }),
+            }),
+          ],
+        }),
+      )
+    }
+  })
+
+  if (acta.acuerdos.length) {
+    children.push(h('Acuerdos e instrucciones'))
+    children.push(
+      table(
+        ['Descripción', 'Responsable', 'Plazo'],
+        acta.acuerdos.map((a) => [a.descripcion, a.responsable ?? '', a.plazo ?? '']),
+        [60, 22, 18],
+      ),
+    )
+  }
+
+  if (acta.pendientes.length) {
+    children.push(h('Temas pendientes'))
+    for (const t of acta.pendientes) {
+      children.push(
+        new Paragraph({ bullet: { level: 0 }, spacing: { after: 60 }, children: [new TextRun({ text: t, size: 21, font: FONT })] }),
+      )
+    }
+  }
+
+  if (acta.proximaVisita) {
+    children.push(h('Próxima visita'))
+    children.push(p(acta.proximaVisita))
+  }
+
+  children.push(new Paragraph({ spacing: { before: 600 }, children: [] }))
+  children.push(
+    new Paragraph({
+      keepNext: true,
+      children: [new TextRun({ text: 'La Dirección Facultativa', size: 21, font: FONT })],
+    }),
+  )
+  children.push(new Paragraph({ spacing: { before: 900 }, keepNext: true, children: [new TextRun({ text: `Fdo.: ${autor || '______________________'}`, size: 21, font: FONT })] }))
+
+  const doc = new Document({
+    creator: autor || 'Visita de Obra',
+    title: titleOf(acta),
+    styles: { default: { document: { run: { font: FONT } } } },
+    sections: [
+      {
+        properties: { page: { margin: { top: 1300, bottom: 1100, left: 1134, right: 1134 } } },
+        headers: {
+          default: new Header({
+            children: [
+              new Paragraph({
+                border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: COLOR.accent, space: 4 } },
+                tabStops: [{ type: 'right', position: 9638 }],
+                children: [
+                  new TextRun({ text: empresa || 'Acta de visita de obra', bold: true, size: 18, color: COLOR.dark, font: FONT }),
+                  new TextRun({ text: `\t${acta.obra.nombre || ''}`, size: 18, color: COLOR.grey, font: FONT }),
+                ],
+              }),
+            ],
+          }),
+        },
+        footers: {
+          default: new Footer({
+            children: [
+              new Paragraph({
+                alignment: AlignmentType.RIGHT,
+                children: [
+                  new TextRun({ children: ['Página ', PageNumber.CURRENT, ' de ', PageNumber.TOTAL_PAGES], size: 16, color: COLOR.grey, font: FONT }),
+                ],
+              }),
+            ],
+          }),
+        },
+        children,
+      },
+    ],
+  })
+  return Packer.toBlob(doc)
+}
