@@ -30,7 +30,17 @@ export function Recording({ onFinished, onCancel }: Props) {
     visitIdRef.current = id
     const v: Visit = { id, createdAt: Date.now(), status: 'recording', durationMs: 0, segments: [], updatedAt: Date.now() }
     const rec = new VisitRecorder(id)
-    rec.onStateChange = (s) => alive && setState(s)
+    rec.onStateChange = (s) => {
+      if (!alive) return
+      setState(s)
+      // Si el sistema corta el micro (p. ej. al abrir la cámara en algunos iPhone),
+      // se intenta reanudar solo un momento después, en un tramo nuevo.
+      if (s === 'interrupted' && document.visibilityState === 'visible') {
+        setTimeout(() => {
+          if (rec.state === 'interrupted' && document.visibilityState === 'visible') rec.resume().catch(() => {})
+        }, 800)
+      }
+    }
     recRef.current = rec
     ;(async () => {
       await putVisit(v)
@@ -190,7 +200,10 @@ export function Recording({ onFinished, onCancel }: Props) {
           count={photos.length}
           getTime={() => recRef.current?.elapsedMs() ?? 0}
           onPhoto={savePhoto}
-          onClose={() => setCamera(false)}
+          onClose={() => {
+            setCamera(false)
+            if (recRef.current?.state === 'interrupted') recRef.current.resume().catch(() => {})
+          }}
         />
       )}
     </div>
