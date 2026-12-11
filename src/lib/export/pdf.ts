@@ -32,7 +32,10 @@ const tableLayout = {
 }
 
 export function buildPdfDefinition(input: ExportInput): TDocumentDefinitions {
-  const { acta, photos, empresa, autor } = input
+  // pdfmake modifica los objetos que recibe (p. ej. las listas): se trabaja sobre una copia
+  // para no estropear el acta guardada.
+  const acta = structuredClone(input.acta)
+  const { photos, empresa, autor } = input
   const content: Content[] = []
 
   content.push({ text: titleOf(acta), style: 'title' })

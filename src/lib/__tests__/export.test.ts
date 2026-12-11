@@ -18,4 +18,13 @@ describe('exportación', () => {
     expect(json).toContain('Estructura')
     expect((json.match(/data:image\/jpeg/g) || []).length).toBe(3)
   })
+  it('el PDF no comparte objetos con el acta (pdfmake los modifica)', async () => {
+    const inp = await sampleInput()
+    const def = buildPdfDefinition(inp)
+    const lists = JSON.stringify(def.content)
+    expect(lists).toContain('Revisar evolución')
+    const walk = (x: unknown): boolean =>
+      x === inp.acta.pendientes || (typeof x === 'object' && x !== null && Object.values(x).some(walk))
+    expect(walk(def.content)).toBe(false)
+  })
 })
