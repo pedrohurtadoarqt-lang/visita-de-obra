@@ -7,6 +7,8 @@ export interface Settings {
   model: string
   empresa: string
   autor: string
+  /** Logotipo como data URL PNG (máx. 500 px). */
+  logo: string
 }
 
 const KEY = 'vdo-settings'
@@ -18,6 +20,7 @@ export const DEFAULT_SETTINGS: Settings = {
   model: 'claude-opus-5-5',
   empresa: '',
   autor: '',
+  logo: '',
 }
 
 export function loadSettings(): Settings {

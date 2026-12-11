@@ -12,6 +12,19 @@ export function Settings({ onBack }: { onBack: () => void }) {
   const [code, setCode] = useState('')
   const [transferMsg, setTransferMsg] = useState('')
 
+  async function onLogo(e: React.ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0]
+    e.target.value = ''
+    if (!f) return
+    const bmp = await createImageBitmap(f)
+    const scale = Math.min(1, 500 / Math.max(bmp.width, bmp.height))
+    const c = document.createElement('canvas')
+    c.width = Math.round(bmp.width * scale)
+    c.height = Math.round(bmp.height * scale)
+    c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height)
+    set('logo', c.toDataURL('image/png'))
+  }
+
   async function makeCode() {
     if (pin.length < 4) return setTransferMsg('Elige un PIN de al menos 4 cifras.')
     const c = await exportCode(s, pin)
@@ -128,6 +141,24 @@ export function Settings({ onBack }: { onBack: () => void }) {
           {transferMsg && <p className="text-sm">{transferMsg}</p>}
         </Card>
         <Card title="Datos del acta">
+          <Field label="Logotipo (cabecera del PDF y del Word)">
+            <div className="flex items-center gap-3">
+              <div className="grid h-20 w-40 place-items-center overflow-hidden rounded-lg border border-dashed border-gray-300 bg-white">
+                {s.logo ? <img src={s.logo} alt="Logotipo" className="max-h-full max-w-full object-contain" /> : <span className="text-sm text-gray-400">Sin logotipo</span>}
+              </div>
+              <div className="flex flex-col gap-2">
+                <label className="cursor-pointer rounded-xl bg-gray-800 px-4 py-2.5 text-center text-base font-bold text-white active:bg-gray-700">
+                  {s.logo ? 'Cambiar' : 'Subir logotipo'}
+                  <input type="file" accept="image/*" className="hidden" onChange={onLogo} />
+                </label>
+                {s.logo && (
+                  <button onClick={() => set('logo', '')} className="text-sm text-red-600">
+                    Quitar
+                  </button>
+                )}
+              </div>
+            </div>
+          </Field>
           <Field label="Empresa o estudio (cabecera)">
             <TextInput value={s.empresa} onChange={(e) => set('empresa', e.target.value)} placeholder="Estudio de Arquitectura…" />
           </Field>

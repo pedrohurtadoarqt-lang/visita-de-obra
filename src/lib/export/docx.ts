@@ -192,7 +192,13 @@ export async function buildDocx(input: ExportInput): Promise<Blob> {
                 border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: COLOR.accent, space: 4 } },
                 tabStops: [{ type: 'right', position: 9638 }],
                 children: [
-                  new TextRun({ text: empresa || 'Acta de visita de obra', bold: true, size: 18, color: COLOR.dark, font: FONT }),
+                  ...(input.logo
+                    ? [
+                        new ImageRun({ type: 'png', data: input.logo.data, transformation: fitBox(input.logo.width, input.logo.height, 160, 40) }),
+                        new TextRun({ text: '  ' }),
+                      ]
+                    : []),
+                  new TextRun({ text: empresa || (input.logo ? '' : 'Acta de visita de obra'), bold: true, size: 18, color: COLOR.dark, font: FONT }),
                   new TextRun({ text: `\t${acta.obra.nombre || ''}`, size: 18, color: COLOR.grey, font: FONT }),
                 ],
               }),

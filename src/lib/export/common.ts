@@ -7,11 +7,19 @@ export interface ExportPhoto {
   height: number
 }
 
+export interface ExportLogo {
+  data: Uint8Array // PNG
+  dataUrl: string
+  width: number
+  height: number
+}
+
 export interface ExportInput {
   acta: Acta
   photos: Map<string, ExportPhoto>
   empresa: string
   autor: string
+  logo?: ExportLogo
 }
 
 export const COLOR = { accent: 'B45309', dark: '111827', grey: '6B7280', light: 'F3F4F6' }

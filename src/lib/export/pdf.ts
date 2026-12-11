@@ -128,20 +128,31 @@ export function buildPdfDefinition(input: ExportInput): TDocumentDefinitions {
 
   return {
     pageSize: 'A4',
-    pageMargins: [40, 60, 40, 50],
+    pageMargins: [40, input.logo ? 72 : 60, 40, 50],
     info: { title: titleOf(acta), author: autor || 'Visita de Obra' },
     header: () => ({
       margin: [40, 24, 40, 0],
       stack: [
         {
           columns: [
-            { text: empresa || 'Acta de visita de obra', bold: true, fontSize: 9, color: c(COLOR.dark) },
-            { text: acta.obra.nombre || '', alignment: 'right', fontSize: 9, color: c(COLOR.grey) },
+            ...(input.logo
+              ? [{ image: input.logo.dataUrl, ...fitBox(input.logo.width, input.logo.height, 110, 26), width: fitBox(input.logo.width, input.logo.height, 110, 26).width }]
+              : []),
+            {
+              text: empresa || (input.logo ? '' : 'Acta de visita de obra'),
+              bold: true,
+              fontSize: 9,
+              color: c(COLOR.dark),
+              margin: input.logo ? [8, 8, 0, 0] : [0, 0, 0, 0],
+              width: '*',
+            },
+            { text: acta.obra.nombre || '', alignment: 'right', fontSize: 9, color: c(COLOR.grey), width: 'auto', margin: input.logo ? [0, 8, 0, 0] : [0, 0, 0, 0] },
           ],
+          columnGap: 4,
         },
         { canvas: [{ type: 'line', x1: 0, y1: 4, x2: 515, y2: 4, lineWidth: 0.8, lineColor: c(COLOR.accent) }] },
       ],
-    }),
+    }) as Content,
     footer: (page: number, pages: number) => ({
       text: `Página ${page} de ${pages}`,
       alignment: 'right',

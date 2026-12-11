@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AutoTextarea, Card, Field, Spinner, TextInput, TopBar } from '../components/ui'
 import { deletePhoto, deleteVisit, getVisit, listPhotos, updateVisit } from '../lib/db'
-import { canShareFiles, exportDocx, exportPdf, type Mode } from '../lib/export'
+import { canShareFiles, deliver, isIOS, prepare, readyFile, shareTitle, type Kind, type Mode } from '../lib/export'
 import { onProgress, processVisit } from '../lib/process'
 import { renameEverywhere } from '../lib/prompt'
 import { fmtTime } from '../lib/time'
@@ -13,6 +13,7 @@ export function VisitDetail({ id, onBack, onSettings }: { id: string; onBack: ()
   const [progress, setProgress] = useState('')
   const [exporting, setExporting] = useState('')
   const [shareSheet, setShareSheet] = useState(false)
+  const [tapAgain, setTapAgain] = useState<{ file: File; mode: Mode } | null>(null)
   const [showTranscript, setShowTranscript] = useState(false)
   const [menu, setMenu] = useState(false)
   const saveTimer = useRef<number | undefined>(undefined)
@@ -38,6 +39,16 @@ export function VisitDetail({ id, onBack, onSettings }: { id: string; onBack: ()
   const urls = useMemo(() => new Map(photos.map((p) => [p.id, URL.createObjectURL(p.blob)])), [photos])
   useEffect(() => () => urls.forEach((u) => URL.revokeObjectURL(u)), [urls])
   const tOf = useMemo(() => new Map(photos.map((p) => [p.id, p.tMs])), [photos])
+
+  // Prepara el PDF y el Word en segundo plano cuando el acta deja de cambiar.
+  useEffect(() => {
+    if (!visit?.acta) return
+    const t = setTimeout(() => {
+      prepare(visit, 'pdf').catch(() => {})
+      prepare(visit, 'docx').catch(() => {})
+    }, 1500)
+    return () => clearTimeout(t)
+  }, [visit?.acta, photos])
 
   function setActa(fn: (a: Acta) => Acta) {
     setVisit((v) => {
@@ -148,17 +159,23 @@ export function VisitDetail({ id, onBack, onSettings }: { id: string; onBack: ()
   }
 
   const acta = visit.acta
+  const isIOSDevice = isIOS()
   const speakerName = new Map(acta.asistentes.filter((a) => a.hablante).map((a) => [a.hablante!, a.nombre]))
 
-  async function doExport(kind: 'pdf' | 'docx', mode: Mode = 'download') {
+  async function doExport(kind: Kind, mode: Mode = 'download') {
     setShareSheet(false)
-    setExporting(kind + mode)
+    const v = { ...visit!, acta }
+    clearTimeout(saveTimer.current)
+    updateVisit(id, { acta })
     try {
-      clearTimeout(saveTimer.current)
-      await updateVisit(id, { acta })
-      const v = { ...visit!, acta }
-      if (kind === 'pdf') await exportPdf(v, mode)
-      else await exportDocx(v, mode)
+      // Si ya está generado, se entrega dentro del mismo toque (necesario en el móvil).
+      let file = readyFile(v, kind)
+      if (!file) {
+        setExporting(kind + mode)
+        file = await prepare(v, kind)
+      }
+      const r = await deliver(file, mode, shareTitle(v))
+      if (r === 'needs-tap') setTapAgain({ file, mode })
     } catch (e) {
       alert('No se ha podido generar el documento: ' + (e as Error).message)
     } finally {
@@ -440,6 +457,27 @@ export function VisitDetail({ id, onBack, onSettings }: { id: string; onBack: ()
           </button>
         </div>
       </div>
+      {tapAgain && (
+        <div className="fixed inset-0 z-50 flex items-end bg-black/60" onClick={() => setTapAgain(null)}>
+          <div className="safe-bottom w-full space-y-3 rounded-t-3xl bg-white p-6" onClick={(e) => e.stopPropagation()}>
+            <h2 className="text-xl font-bold text-gray-900">Documento listo</h2>
+            <p className="text-gray-600">{tapAgain.file.name}</p>
+            <button
+              onClick={async () => {
+                const t = tapAgain
+                setTapAgain(null)
+                await deliver(t.file, t.mode, shareTitle({ ...visit!, acta }))
+              }}
+              className="h-16 w-full rounded-2xl bg-amber-500 text-xl font-bold text-gray-900"
+            >
+              {tapAgain.mode === 'share' || isIOSDevice ? 'Compartir / Guardar' : 'Descargar'}
+            </button>
+            <button onClick={() => setTapAgain(null)} className="h-12 w-full text-lg text-gray-600">
+              Cancelar
+            </button>
+          </div>
+        </div>
+      )}
       {shareSheet && (
         <div className="fixed inset-0 z-50 flex items-end bg-black/60" onClick={() => setShareSheet(false)}>
           <div className="safe-bottom w-full space-y-3 rounded-t-3xl bg-white p-6" onClick={(e) => e.stopPropagation()}>
