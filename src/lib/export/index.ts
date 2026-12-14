@@ -99,7 +99,7 @@ function download(f: File) {
   setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
 
-export type DeliverResult = 'done' | 'cancelled' | 'needs-tap'
+export type DeliverResult = 'done' | 'cancelled' | 'needs-tap' | 'downloaded-not-shareable'
 
 /**
  * Entrega el archivo. Compartir usa el menú del sistema; en iPhone también "descargar"
@@ -120,7 +120,9 @@ export async function deliver(f: File, mode: Mode, title: string): Promise<Deliv
     }
   }
   download(f)
-  return 'done'
+  // Chrome (Android y ordenador) no permite compartir archivos .docx desde una web:
+  // se descarga y se avisa de cómo adjuntarlo.
+  return mode === 'share' && !canShareFile(f) ? 'downloaded-not-shareable' : 'done'
 }
 
 export function shareTitle(v: Visit) {

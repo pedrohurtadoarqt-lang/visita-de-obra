@@ -15,6 +15,7 @@ export function VisitDetail({ id, onBack, onSettings }: { id: string; onBack: ()
   const [exporting, setExporting] = useState('')
   const [shareSheet, setShareSheet] = useState(false)
   const [signing, setSigning] = useState<number | null>(null)
+  const [notShareable, setNotShareable] = useState<string | null>(null)
   const [tapAgain, setTapAgain] = useState<{ file: File; mode: Mode } | null>(null)
   const [showTranscript, setShowTranscript] = useState(false)
   const [menu, setMenu] = useState(false)
@@ -166,6 +167,7 @@ export function VisitDetail({ id, onBack, onSettings }: { id: string; onBack: ()
 
   async function doExport(kind: Kind, mode: Mode = 'download') {
     setShareSheet(false)
+    setNotShareable(null)
     const v = { ...visit!, acta }
     clearTimeout(saveTimer.current)
     updateVisit(id, { acta })
@@ -178,6 +180,7 @@ export function VisitDetail({ id, onBack, onSettings }: { id: string; onBack: ()
       }
       const r = await deliver(file, mode, shareTitle(v))
       if (r === 'needs-tap') setTapAgain({ file, mode })
+      if (r === 'downloaded-not-shareable') setNotShareable(file.name)
     } catch (e) {
       alert('No se ha podido generar el documento: ' + (e as Error).message)
     } finally {
@@ -509,6 +512,33 @@ export function VisitDetail({ id, onBack, onSettings }: { id: string; onBack: ()
             setActa((a) => ({ ...a, asistentes: a.asistentes.map((x, k) => (k === i ? { ...x, firma: png, firmadoEn: Date.now() } : x)) }))
           }}
         />
+      )}
+      {notShareable && (
+        <div className="fixed inset-0 z-50 flex items-end bg-black/60" onClick={() => setNotShareable(null)}>
+          <div className="safe-bottom w-full space-y-3 rounded-t-3xl bg-white p-6 text-gray-900" onClick={(e) => e.stopPropagation()}>
+            <h2 className="text-xl font-bold">Word guardado en Descargas</h2>
+            <p className="text-base">
+              Este móvil no deja compartir archivos Word directamente desde una web, así que lo he guardado en <b>Descargas</b>:
+            </p>
+            <p className="break-all rounded-lg bg-gray-100 p-2 text-sm">{notShareable}</p>
+            <p className="text-base">
+              Para enviarlo, abre el correo o WhatsApp, pulsa <b>📎 Adjuntar</b> y elige el archivo en <b>Descargas</b>. También puedes compartir el
+              PDF, que sí se envía directamente.
+            </p>
+            <a
+              href={`mailto:?subject=${encodeURIComponent(shareTitle({ ...visit!, acta }))}&body=${encodeURIComponent('Adjunto el acta de la visita de obra.')}`}
+              className="grid h-14 w-full place-items-center rounded-2xl bg-gray-800 text-lg font-bold text-white"
+            >
+              Abrir correo nuevo
+            </a>
+            <button onClick={() => doExport('pdf', 'share')} className="h-14 w-full rounded-2xl bg-red-700 text-lg font-bold text-white">
+              Compartir el PDF
+            </button>
+            <button onClick={() => setNotShareable(null)} className="h-12 w-full text-lg text-gray-600">
+              Cerrar
+            </button>
+          </div>
+        </div>
       )}
       {tapAgain && (
         <div className="fixed inset-0 z-50 flex items-end bg-black/60" onClick={() => setTapAgain(null)}>
