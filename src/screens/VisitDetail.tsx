@@ -5,6 +5,7 @@ import { deletePhoto, deleteVisit, getVisit, listPhotos, updateVisit } from '../
 import { canShareFiles, deliver, isIOS, prepare, readyFile, shareTitle, type Kind, type Mode } from '../lib/export'
 import { onProgress, processVisit } from '../lib/process'
 import { renameEverywhere } from '../lib/prompt'
+import { labelsOf } from '../lib/labels'
 import { fmtTime } from '../lib/time'
 import type { Acta, PhotoRecord, Visit } from '../lib/types'
 
@@ -82,7 +83,7 @@ export function VisitDetail({
   }
 
   const busy = visit.status === 'transcribing' || visit.status === 'drafting'
-  const title = visit.acta?.obra.nombre || 'Visita de obra'
+  const title = visit.acta?.obra.nombre || (visit.kind === 'parte' ? 'Parte diario' : 'Visita de obra')
 
   const topRight = (
     <div className="relative">
@@ -175,6 +176,7 @@ export function VisitDetail({
   }
 
   const acta = visit.acta
+  const L = labelsOf(acta)
   const isIOSDevice = isIOS()
   const speakerName = new Map(acta.asistentes.filter((a) => a.hablante).map((a) => [a.hablante!, a.nombre]))
 
@@ -262,7 +264,7 @@ export function VisitDetail({
         </Card>
 
         <Card
-          title="Asistentes"
+          title={L.asistentes}
           right={
             <button
               className="rounded-lg bg-gray-100 px-3 py-1.5 text-sm font-bold"
@@ -314,6 +316,28 @@ export function VisitDetail({
         <Card title="Resumen">
           <AutoTextarea value={acta.resumen} onChange={(e) => setActa((a) => ({ ...a, resumen: e.target.value }))} />
         </Card>
+
+        {acta.tipo === 'parte' && (
+          <Card title="Meteorología, maquinaria y materiales">
+            <Field label="Meteorología">
+              <TextInput value={acta.meteorologia ?? ''} onChange={(e) => setActa((a) => ({ ...a, meteorologia: e.target.value || null }))} />
+            </Field>
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-semibold text-gray-600">Maquinaria y materiales</span>
+              <button className="rounded-lg bg-gray-100 px-3 py-1.5 text-sm font-bold" onClick={() => setActa((a) => ({ ...a, medios: [...(a.medios ?? []), ''] }))}>
+                + Añadir
+              </button>
+            </div>
+            {(acta.medios ?? []).map((t, i) => (
+              <div key={i} className="flex gap-2">
+                <TextInput value={t} onChange={(e) => setActa((a) => ({ ...a, medios: (a.medios ?? []).map((x, k) => (k === i ? e.target.value : x)) }))} />
+                <button className="px-2 text-red-600" aria-label="Quitar" onClick={() => setActa((a) => ({ ...a, medios: (a.medios ?? []).filter((_, k) => k !== i) }))}>
+                  ✕
+                </button>
+              </div>
+            ))}
+          </Card>
+        )}
 
         {acta.secciones.map((s, si) => (
           <Card key={si}>
@@ -379,7 +403,7 @@ export function VisitDetail({
         ))}
 
         <Card
-          title="Acuerdos e instrucciones"
+          title={L.acuerdos}
           right={
             <button
               className="rounded-lg bg-gray-100 px-3 py-1.5 text-sm font-bold"
@@ -418,7 +442,7 @@ export function VisitDetail({
         </Card>
 
         <Card
-          title="Temas pendientes"
+          title={L.pendientes}
           right={
             <button className="rounded-lg bg-gray-100 px-3 py-1.5 text-sm font-bold" onClick={() => setActa((a) => ({ ...a, pendientes: [...a.pendientes, ''] }))}>
               + Añadir
@@ -433,12 +457,12 @@ export function VisitDetail({
               </button>
             </div>
           ))}
-          <Field label="Próxima visita">
+          <Field label={L.proxima}>
             <TextInput value={acta.proximaVisita ?? ''} onChange={(e) => setActa((a) => ({ ...a, proximaVisita: e.target.value || null }))} />
           </Field>
         </Card>
 
-        <Card title="Firmas">
+        <Card title={L.firmas}>
           <p className="text-sm text-gray-500">Cada asistente firma con el dedo. Una vez firmado, el recuadro queda bloqueado.</p>
           {acta.asistentes.length === 0 && <p className="text-gray-500">Añade asistentes para que puedan firmar.</p>}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

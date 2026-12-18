@@ -17,6 +17,7 @@ import {
   HeadingLevel,
 } from 'docx'
 import { COLOR, datosRows, fitBox, pairs, paragraphs, titleOf, type ExportInput } from './common'
+import { labelsOf } from '../labels'
 
 const FONT = 'Calibri'
 
@@ -89,6 +90,7 @@ function table(header: string[] | null, rows: string[][], widths: number[]) {
 
 export async function buildDocx(input: ExportInput): Promise<Blob> {
   const { acta, photos, empresa, autor } = input
+  const L = labelsOf(acta)
   const children: (Paragraph | Table)[] = []
 
   children.push(
@@ -100,10 +102,10 @@ export async function buildDocx(input: ExportInput): Promise<Blob> {
   )
   children.push(table(null, datosRows(acta), [28, 72]))
 
-  children.push(h('Asistentes'))
+  children.push(h(L.asistentes))
   children.push(
     table(
-      ['Nombre', 'Rol', 'Empresa'],
+      ['Nombre', acta.tipo === 'parte' ? 'Oficio / puesto' : 'Rol', 'Empresa'],
       acta.asistentes.map((a) => [a.nombre, a.rol, a.empresa ?? '']),
       [34, 36, 30],
     ),
@@ -114,7 +116,7 @@ export async function buildDocx(input: ExportInput): Promise<Blob> {
     children.push(p(acta.resumen))
   }
 
-  children.push(h('Desarrollo de la visita'))
+  children.push(h(L.secciones))
   acta.secciones.forEach((s, i) => {
     children.push(h2(`${i + 1}. ${s.titulo}`))
     for (const para of paragraphs(s.contenido)) children.push(p(para))
@@ -155,8 +157,15 @@ export async function buildDocx(input: ExportInput): Promise<Blob> {
     }
   })
 
+  if (acta.medios?.length) {
+    children.push(h('Maquinaria y materiales'))
+    for (const t of acta.medios) {
+      children.push(new Paragraph({ bullet: { level: 0 }, spacing: { after: 60 }, children: [new TextRun({ text: t, size: 21, font: FONT })] }))
+    }
+  }
+
   if (acta.acuerdos.length) {
-    children.push(h('Acuerdos e instrucciones'))
+    children.push(h(L.acuerdos))
     children.push(
       table(
         ['Descripción', 'Responsable', 'Plazo'],
@@ -167,7 +176,7 @@ export async function buildDocx(input: ExportInput): Promise<Blob> {
   }
 
   if (acta.pendientes.length) {
-    children.push(h('Temas pendientes'))
+    children.push(h(L.pendientes))
     for (const t of acta.pendientes) {
       children.push(
         new Paragraph({ bullet: { level: 0 }, spacing: { after: 60 }, children: [new TextRun({ text: t, size: 21, font: FONT })] }),
@@ -176,11 +185,11 @@ export async function buildDocx(input: ExportInput): Promise<Blob> {
   }
 
   if (acta.proximaVisita) {
-    children.push(h('Próxima visita'))
+    children.push(h(L.proxima))
     children.push(p(acta.proximaVisita))
   }
 
-  children.push(h('Firmas'))
+  children.push(h(L.firmas))
   const sigCell = (a: ExportInput['acta']['asistentes'][number] | undefined) => {
     if (!a) return new TableCell({ borders: allNone, width: { size: 50, type: WidthType.PERCENTAGE }, children: [new Paragraph('')] })
     const sig = a.firma ? dataUrlBytes(a.firma) : null
@@ -241,7 +250,7 @@ export async function buildDocx(input: ExportInput): Promise<Blob> {
                         new TextRun({ text: '  ' }),
                       ]
                     : []),
-                  new TextRun({ text: empresa || (input.logo ? '' : 'Acta de visita de obra'), bold: true, size: 18, color: COLOR.dark, font: FONT }),
+                  new TextRun({ text: empresa || (input.logo ? '' : L.doc), bold: true, size: 18, color: COLOR.dark, font: FONT }),
                   new TextRun({ text: `\t${acta.obra.nombre || ''}`, size: 18, color: COLOR.grey, font: FONT }),
                 ],
               }),

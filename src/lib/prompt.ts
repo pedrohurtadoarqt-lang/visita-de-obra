@@ -37,6 +37,28 @@ export const ActaSchema = z.object({
   proximaVisita: z.string().nullable().describe('Fecha u observación sobre la próxima visita si se menciona.'),
 })
 
+export const ParteSchema = ActaSchema.extend({
+  meteorologia: z.string().nullable().describe('Condiciones meteorológicas si se mencionan; si no, null.'),
+  medios: z.array(z.string()).describe('Maquinaria, medios auxiliares y materiales recibidos o empleados.'),
+})
+
+export const PARTE_PROMPT = `Eres un jefe de obra experto en España. Redactas el PARTE DIARIO DE OBRA a partir de lo que un operario, encargado o jefe de obra dicta al final o durante la jornada, y de las fotos que hace.
+
+Recibirás la transcripción con marcas de tiempo y etiquetas de hablante, y las fotos con su id (F1, F2…), su instante y lo que se decía en ese momento.
+
+Rellena el parte usando estos campos del formato:
+- obra: nombre, ubicación y fecha (si no se dice la fecha, usa la de grabación). numeroVisita y promotor: null salvo que se mencionen.
+- asistentes: el PERSONAL EN OBRA ese día (nombre si se dice, rol = oficio o puesto, empresa/subcontrata). Si solo se dice un número ("tres oficiales de Pérez"), crea una entrada con nombre descriptivo ("3 oficiales") y rol y empresa. Quien dicta va con su etiqueta de hablante.
+- resumen: resumen de la jornada en 2-3 frases.
+- secciones: TRABAJOS REALIZADOS agrupados por tajo, zona o partida, con lo ejecutado, avance y cómo ha ido. Coloca cada foto exactamente una vez en el tajo que se estaba comentando al hacerla, con un pie breve y técnico.
+- acuerdos: INCIDENCIAS del día (retrasos, falta de material, averías, accidentes o casi accidentes, problemas de calidad, visitas recibidas, órdenes recibidas), con responsable y plazo si se dicen.
+- pendientes: PREVISIÓN de trabajos para el día siguiente.
+- proximaVisita: otras observaciones, o null.
+- meteorologia: tiempo que ha hecho si se menciona, o null.
+- medios: maquinaria, medios auxiliares y materiales recibidos o empleados.
+
+Estilo: claro, conciso y profesional, en tercera persona. No inventes datos: lo que no se diga se deja vacío. Corrige errores evidentes de transcripción en términos de construcción. Escribe en español de España.`
+
 export const SYSTEM_PROMPT = `Eres un redactor técnico experto en dirección de obra en España (arquitecto/arquitecto técnico). Redactas Actas de Visita de Obra profesionales a partir de la grabación transcrita de una visita y las fotos tomadas durante ella.
 
 Recibirás:

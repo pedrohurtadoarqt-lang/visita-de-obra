@@ -26,8 +26,12 @@ export interface Utterance {
   text: string
 }
 
+export type DocKind = 'acta' | 'parte'
+
 export interface Visit {
   id: string
+  /** Acta de visita (por defecto) o parte diario de obra. */
+  kind?: DocKind
   createdAt: number
   status: VisitStatus
   durationMs: number
@@ -99,4 +103,8 @@ export interface Acta {
   acuerdos: Acuerdo[]
   pendientes: string[]
   proximaVisita: string | null
+  /** Solo en partes diarios. */
+  tipo?: DocKind
+  meteorologia?: string | null
+  medios?: string[]
 }

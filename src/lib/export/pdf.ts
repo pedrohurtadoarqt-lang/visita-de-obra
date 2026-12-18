@@ -1,5 +1,6 @@
 import type { Content, TDocumentDefinitions } from 'pdfmake/interfaces'
 import { COLOR, datosRows, fitBox, pairs, paragraphs, titleOf, type ExportInput } from './common'
+import { labelsOf } from '../labels'
 
 const c = (hex: string) => '#' + hex
 
@@ -36,6 +37,7 @@ export function buildPdfDefinition(input: ExportInput): TDocumentDefinitions {
   // para no estropear el acta guardada.
   const acta = structuredClone(input.acta)
   const { photos, empresa, autor } = input
+  const L = labelsOf(acta)
   const content: Content[] = []
 
   content.push({ text: titleOf(acta), style: 'title' })
@@ -50,13 +52,13 @@ export function buildPdfDefinition(input: ExportInput): TDocumentDefinitions {
     layout: tableLayout,
   })
 
-  content.push(h('Asistentes'))
+  content.push(h(L.asistentes))
   content.push({
     table: {
       headerRows: 1,
       widths: ['34%', '36%', '30%'],
       body: [
-        ['Nombre', 'Rol', 'Empresa'].map((t) => ({ text: t, bold: true, fillColor: c(COLOR.light) })),
+        ['Nombre', acta.tipo === 'parte' ? 'Oficio / puesto' : 'Rol', 'Empresa'].map((t) => ({ text: t, bold: true, fillColor: c(COLOR.light) })),
         ...acta.asistentes.map((a) => [a.nombre, a.rol, a.empresa ?? '']),
       ],
     },
@@ -68,7 +70,7 @@ export function buildPdfDefinition(input: ExportInput): TDocumentDefinitions {
     content.push({ text: acta.resumen, style: 'body' })
   }
 
-  content.push(h('Desarrollo de la visita'))
+  content.push(h(L.secciones))
   acta.secciones.forEach((s, i) => {
     content.push({ text: `${i + 1}. ${s.titulo}`, style: 'h2' })
     for (const para of paragraphs(s.contenido)) content.push({ text: para, style: 'body' })
@@ -95,8 +97,13 @@ export function buildPdfDefinition(input: ExportInput): TDocumentDefinitions {
     }
   })
 
+  if (acta.medios?.length) {
+    content.push(h('Maquinaria y materiales'))
+    content.push({ ul: [...acta.medios], style: 'body' })
+  }
+
   if (acta.acuerdos.length) {
-    content.push(h('Acuerdos e instrucciones'))
+    content.push(h(L.acuerdos))
     content.push({
       table: {
         headerRows: 1,
@@ -111,16 +118,16 @@ export function buildPdfDefinition(input: ExportInput): TDocumentDefinitions {
   }
 
   if (acta.pendientes.length) {
-    content.push(h('Temas pendientes'))
+    content.push(h(L.pendientes))
     content.push({ ul: acta.pendientes, style: 'body' })
   }
 
   if (acta.proximaVisita) {
-    content.push(h('Próxima visita'))
+    content.push(h(L.proxima))
     content.push({ text: acta.proximaVisita, style: 'body' })
   }
 
-  content.push(h('Firmas'))
+  content.push(h(L.firmas))
   if (acta.asistentes.length) {
     const box = (a: (typeof acta.asistentes)[number]): Content => ({
       unbreakable: true,
@@ -171,7 +178,7 @@ export function buildPdfDefinition(input: ExportInput): TDocumentDefinitions {
               ? [{ image: input.logo.dataUrl, ...fitBox(input.logo.width, input.logo.height, 110, 26), width: fitBox(input.logo.width, input.logo.height, 110, 26).width }]
               : []),
             {
-              text: empresa || (input.logo ? '' : 'Acta de visita de obra'),
+              text: empresa || (input.logo ? '' : L.doc),
               bold: true,
               fontSize: 9,
               color: c(COLOR.dark),

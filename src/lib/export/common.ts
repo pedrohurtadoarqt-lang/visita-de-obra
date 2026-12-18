@@ -1,4 +1,5 @@
 import type { Acta } from '../types'
+import { labelsOf } from '../labels'
 
 export interface ExportPhoto {
   id: string
@@ -25,7 +26,7 @@ export interface ExportInput {
 export const COLOR = { accent: 'B45309', dark: '111827', grey: '6B7280', light: 'F3F4F6' }
 
 export function titleOf(acta: Acta) {
-  return `ACTA DE VISITA DE OBRA${acta.obra.numeroVisita ? ` Nº ${acta.obra.numeroVisita}` : ''}`
+  return `${labelsOf(acta).titulo}${acta.obra.numeroVisita ? ` Nº ${acta.obra.numeroVisita}` : ''}`
 }
 
 export function datosRows(acta: Acta): [string, string][] {
@@ -34,7 +35,8 @@ export function datosRows(acta: Acta): [string, string][] {
     ['Ubicación', acta.obra.ubicacion || '—'],
   ]
   if (acta.obra.promotor) rows.push(['Promotor', acta.obra.promotor])
-  rows.push(['Fecha de la visita', acta.obra.fecha || '—'])
+  rows.push([acta.tipo === 'parte' ? 'Fecha' : 'Fecha de la visita', acta.obra.fecha || '—'])
+  if (acta.tipo === 'parte' && acta.meteorologia) rows.push(['Meteorología', acta.meteorologia])
   if (acta.obra.numeroVisita) rows.push(['Nº de visita', acta.obra.numeroVisita])
   return rows
 }
@@ -62,5 +64,5 @@ export function fileBaseName(acta: Acta) {
   const name = (acta.obra.nombre || 'visita').normalize('NFD').replace(/[̀-ͯ]/g, '')
   const safe = name.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '_').slice(0, 40) || 'visita'
   const fecha = (acta.obra.fecha || '').replace(/\//g, '-')
-  return `Acta_${safe}${fecha ? '_' + fecha : ''}`
+  return `${labelsOf(acta).fichero}_${safe}${fecha ? '_' + fecha : ''}`
 }

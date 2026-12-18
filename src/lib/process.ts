@@ -91,6 +91,7 @@ export async function processVisit(id: string): Promise<Visit | undefined> {
         photos,
         previous: v.addendum ? v.acta : undefined,
         sinceMs: v.addendum?.sinceMs,
+        kind: v.kind ?? 'acta',
         onStatus: (s) => emit(id, s),
       })
       v = await updateVisit(id, { acta, addendum: undefined })

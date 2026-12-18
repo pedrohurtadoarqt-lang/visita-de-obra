@@ -11,9 +11,10 @@ interface Props {
   onCancel: () => void
   /** Si se indica, se añade grabación y fotos a esta visita ya terminada. */
   existingVisitId?: string
+  kind?: 'acta' | 'parte'
 }
 
-export function Recording({ onFinished, onCancel, existingVisitId }: Props) {
+export function Recording({ onFinished, onCancel, existingVisitId, kind = 'acta' }: Props) {
   const heldScreen = useRef(false)
   const recRef = useRef<VisitRecorder | null>(null)
   const visitIdRef = useRef<string>('')
@@ -67,7 +68,7 @@ export function Recording({ onFinished, onCancel, existingVisitId }: Props) {
         const id = uid('v')
         visitIdRef.current = id
         setup(new VisitRecorder(id))
-        await putVisit({ id, createdAt: Date.now(), status: 'recording', durationMs: 0, segments: [], updatedAt: Date.now() })
+        await putVisit({ id, kind, createdAt: Date.now(), status: 'recording', durationMs: 0, segments: [], updatedAt: Date.now() })
       }
       try {
         await rec.start()
@@ -170,6 +171,7 @@ export function Recording({ onFinished, onCancel, existingVisitId }: Props) {
       <div className="safe-top flex flex-col items-center px-4 pt-4">
         <div className="flex items-center gap-2 text-lg font-bold tracking-wide">
           <span className={`h-4 w-4 rounded-full ${state === 'recording' ? 'animate-pulse bg-red-500' : 'bg-gray-500'}`} />
+          {kind === 'parte' && !existingVisitId ? 'PARTE DIARIO · ' : ''}
           {state === 'recording' ? 'GRABANDO' : paused ? 'EN PAUSA' : interrupted ? 'INTERRUMPIDA' : 'PREPARANDO…'}
         </div>
         <div className="tabular mt-2 text-6xl font-bold">{fmtTime(elapsed)}</div>

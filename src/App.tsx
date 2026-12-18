@@ -5,7 +5,7 @@ import { Settings } from './screens/Settings'
 import { VisitDetail } from './screens/VisitDetail'
 import { processVisit, startAutoSync } from './lib/process'
 
-type Route = { name: 'home' } | { name: 'record'; visitId?: string } | { name: 'visit'; id: string } | { name: 'settings' }
+type Route = { name: 'home' } | { name: 'record'; visitId?: string; kind?: 'acta' | 'parte' } | { name: 'visit'; id: string } | { name: 'settings' }
 
 export default function App() {
   const [route, setRoute] = useState<Route>({ name: 'home' })
@@ -32,6 +32,7 @@ export default function App() {
       return (
         <Recording
           existingVisitId={route.visitId}
+          kind={route.kind}
           onCancel={() => (route.visitId ? setRoute({ name: 'visit', id: route.visitId }) : home())}
           onFinished={(id) => {
             setRoute({ name: 'visit', id })
@@ -54,7 +55,7 @@ export default function App() {
       return (
         <Home
           activeRecording={false}
-          onStart={() => go({ name: 'record' })}
+          onStart={(kind) => go({ name: 'record', kind })}
           onOpen={(id) => go({ name: 'visit', id })}
           onSettings={() => go({ name: 'settings' })}
         />

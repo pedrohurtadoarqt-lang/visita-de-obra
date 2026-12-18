@@ -5,6 +5,8 @@ import { blobToBase64, resizeToJpeg } from './image'
 import { fmtTime } from './time'
 import {
   ActaSchema,
+  PARTE_PROMPT,
+  ParteSchema,
   SYSTEM_PROMPT,
   UPDATE_INSTRUCTIONS,
   headerText,
@@ -31,12 +33,15 @@ export async function draftActa(opts: {
   /** Acta ya revisada a la que se añade contenido grabado desde sinceMs. */
   previous?: Acta
   sinceMs?: number
+  kind?: 'acta' | 'parte'
   onStatus?: (s: string) => void
 }): Promise<Acta> {
   const { photos, utterances } = opts
   const refs = photos.map((p, i) => ({ ref: `F${i + 1}`, tMs: p.tMs, id: p.id, blob: p.blob }))
 
   const updating = Boolean(opts.previous)
+  const parte = opts.kind === 'parte'
+  const schema = parte ? ParteSchema : ActaSchema
   const since = opts.sinceMs ?? 0
   const toRef = new Map(refs.map((r) => [r.id, r.ref]))
   const content: Block[] = [{ type: 'text', text: headerText(opts.recordedAt, opts.durationMs, photos.length) }]
@@ -71,7 +76,9 @@ export async function draftActa(opts: {
     type: 'text',
     text: updating
       ? 'Devuelve el acta completa actualizada. Usa los ids de foto exactamente como aparecen (F1, F2…).'
-      : 'Redacta el acta de esta visita siguiendo las instrucciones. Usa los ids de foto exactamente como aparecen (F1, F2…).',
+      : parte
+        ? 'Redacta el parte diario siguiendo las instrucciones. Usa los ids de foto exactamente como aparecen (F1, F2…).'
+        : 'Redacta el acta de esta visita siguiendo las instrucciones. Usa los ids de foto exactamente como aparecen (F1, F2…).',
   })
 
   const client = new Anthropic({ apiKey: opts.apiKey, dangerouslyAllowBrowser: true, maxRetries: 3 })
@@ -81,8 +88,8 @@ export async function draftActa(opts: {
     model: opts.model,
     max_tokens: 32000,
     thinking: { type: 'adaptive' as const },
-    output_config: { effort: 'high' as const, format: betaZodOutputFormat(ActaSchema) },
-    system: SYSTEM_PROMPT,
+    output_config: { effort: 'high' as const, format: betaZodOutputFormat(schema) },
+    system: parte ? PARTE_PROMPT : SYSTEM_PROMPT,
     messages: [{ role: 'user' as const, content }],
   }
 
@@ -105,7 +112,8 @@ export async function draftActa(opts: {
   if (msg.stop_reason === 'refusal') throw new Error('Claude no ha podido redactar el acta (respuesta rechazada).')
   if (msg.stop_reason === 'max_tokens') throw new Error('El acta es demasiado larga y se ha cortado. Inténtalo de nuevo.')
   const text = msg.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('')
-  const parsed = ActaSchema.parse(JSON.parse(text)) as Acta
+  const parsed = schema.parse(JSON.parse(text)) as Acta
+  if (parte) parsed.tipo = 'parte'
 
   // Traducir F1… a los ids reales de las fotos.
   const byRef = new Map(refs.map((r) => [r.ref, r.id]))
