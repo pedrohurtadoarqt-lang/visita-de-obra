@@ -15,6 +15,8 @@ export interface Segment {
   mimeType: string
   /** Id del trabajo en AssemblyAI, para reanudar tras cerrar la app. */
   transcriptId?: string
+  /** true cuando sus intervenciones ya están en visit.utterances. */
+  done?: boolean
 }
 
 export interface Utterance {
@@ -33,6 +35,8 @@ export interface Visit {
   error?: string
   utterances?: Utterance[]
   acta?: Acta
+  /** Contenido añadido tras terminar: el acta existente se actualiza con lo grabado desde sinceMs. */
+  addendum?: { sinceMs: number }
   updatedAt: number
 }
 

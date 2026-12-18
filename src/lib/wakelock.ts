@@ -1,30 +1,32 @@
+// Mantiene la pantalla encendida mientras alguien lo pida (grabación, procesado…).
+// Lleva la cuenta de peticiones para que una parte no apague el bloqueo de otra.
 let sentinel: WakeLockSentinel | null = null
-let wanted = false
+let holders = 0
 
 async function acquire() {
   try {
-    if (wanted && 'wakeLock' in navigator && document.visibilityState === 'visible') {
+    if (holders > 0 && !sentinel && 'wakeLock' in navigator && document.visibilityState === 'visible') {
       sentinel = await navigator.wakeLock.request('screen')
+      sentinel.addEventListener('release', () => (sentinel = null))
     }
   } catch {
     /* sin soporte o denegado: no es crítico */
   }
 }
 
-function onVisibility() {
-  if (document.visibilityState === 'visible' && wanted && !sentinel) acquire()
-}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') acquire()
+})
 
 export async function keepScreenOn() {
-  wanted = true
-  document.addEventListener('visibilitychange', onVisibility)
+  holders++
   await acquire()
-  sentinel?.addEventListener('release', () => (sentinel = null))
 }
 
 export async function releaseScreen() {
-  wanted = false
-  document.removeEventListener('visibilitychange', onVisibility)
-  await sentinel?.release().catch(() => {})
-  sentinel = null
+  holders = Math.max(0, holders - 1)
+  if (holders === 0) {
+    await sentinel?.release().catch(() => {})
+    sentinel = null
+  }
 }

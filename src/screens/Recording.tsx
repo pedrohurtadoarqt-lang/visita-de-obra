@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { CameraOverlay } from '../components/Camera'
-import { addPhoto, putVisit, updateVisit } from '../lib/db'
+import { addPhoto, getVisit, listPhotos, putVisit, updateVisit } from '../lib/db'
 import { VisitRecorder, type RecState } from '../lib/recorder'
 import { fmtTime, uid } from '../lib/time'
 import { keepScreenOn, releaseScreen } from '../lib/wakelock'
@@ -9,9 +9,12 @@ import type { Visit } from '../lib/types'
 interface Props {
   onFinished: (visitId: string) => void
   onCancel: () => void
+  /** Si se indica, se añade grabación y fotos a esta visita ya terminada. */
+  existingVisitId?: string
 }
 
-export function Recording({ onFinished, onCancel }: Props) {
+export function Recording({ onFinished, onCancel, existingVisitId }: Props) {
+  const heldScreen = useRef(false)
   const recRef = useRef<VisitRecorder | null>(null)
   const visitIdRef = useRef<string>('')
   const [state, setState] = useState<RecState>('idle')
@@ -26,11 +29,8 @@ export function Recording({ onFinished, onCancel }: Props) {
   // Arranque: crear visita y empezar a grabar.
   useEffect(() => {
     let alive = true
-    const id = uid('v')
-    visitIdRef.current = id
-    const v: Visit = { id, createdAt: Date.now(), status: 'recording', durationMs: 0, segments: [], updatedAt: Date.now() }
-    const rec = new VisitRecorder(id)
-    rec.onStateChange = (s) => {
+    let rec!: VisitRecorder
+    const onState = (s: RecState) => {
       if (!alive) return
       setState(s)
       // Si el sistema corta el micro (p. ej. al abrir la cámara en algunos iPhone),
@@ -41,13 +41,40 @@ export function Recording({ onFinished, onCancel }: Props) {
         }, 800)
       }
     }
-    recRef.current = rec
+    const setup = (r: VisitRecorder) => {
+      rec = r
+      r.onStateChange = onState
+      recRef.current = r
+    }
     ;(async () => {
-      await putVisit(v)
+      let previous: Visit | undefined
+      if (existingVisitId) {
+        previous = await getVisit(existingVisitId)
+        if (!previous) {
+          setError('No se encuentra la visita.')
+          return
+        }
+        visitIdRef.current = previous.id
+        setup(new VisitRecorder(previous.id, previous.segments.map((x) => ({ ...x })), previous.durationMs))
+        const old = await listPhotos(previous.id)
+        setPhotos(old.map((p) => ({ url: URL.createObjectURL(p.blob), tMs: p.tMs })))
+        await updateVisit(previous.id, {
+          status: 'recording',
+          // Si ya se estaba añadiendo algo, se conserva el punto de partida original.
+          addendum: previous.acta ? (previous.addendum ?? { sinceMs: previous.durationMs }) : undefined,
+        })
+      } else {
+        const id = uid('v')
+        visitIdRef.current = id
+        setup(new VisitRecorder(id))
+        await putVisit({ id, createdAt: Date.now(), status: 'recording', durationMs: 0, segments: [], updatedAt: Date.now() })
+      }
       try {
         await rec.start()
         await keepScreenOn()
+        heldScreen.current = true
       } catch (e) {
+        if (previous) await updateVisit(previous.id, { status: previous.status, addendum: previous.addendum })
         setError(
           (e as Error).name === 'NotAllowedError'
             ? 'Necesito permiso para usar el micrófono. Actívalo en los ajustes del navegador y vuelve a intentarlo.'
@@ -57,7 +84,10 @@ export function Recording({ onFinished, onCancel }: Props) {
     })()
     return () => {
       alive = false
-      releaseScreen()
+      if (heldScreen.current) {
+        heldScreen.current = false
+        releaseScreen()
+      }
     }
   }, [])
 
@@ -113,7 +143,10 @@ export function Recording({ onFinished, onCancel }: Props) {
     setFinishing(true)
     const r = recRef.current!
     const { durationMs, segments } = await r.stop()
-    await releaseScreen()
+    if (heldScreen.current) {
+      heldScreen.current = false
+      await releaseScreen()
+    }
     await updateVisit(visitIdRef.current, { durationMs, segments, status: 'pending' })
     onFinished(visitIdRef.current)
   }

@@ -9,8 +9,10 @@ function base(region: 'eu' | 'us') {
   return region === 'eu' ? 'https://api.eu.assemblyai.com' : 'https://api.assemblyai.com'
 }
 
-async function aai<T>(opts: AssemblyOpts, path: string, init: RequestInit = {}): Promise<T> {
+async function aai<T>(opts: AssemblyOpts, path: string, init: RequestInit = {}, timeoutMs = 30_000): Promise<T> {
   const res = await fetch(base(opts.region) + path, {
+    // Si el móvil corta la conexión (pantalla apagada), no se queda colgado para siempre.
+    signal: AbortSignal.timeout(timeoutMs),
     ...init,
     headers: { authorization: opts.apiKey, ...(init.headers || {}) },
   })
@@ -34,7 +36,7 @@ export async function submitTranscription(opts: AssemblyOpts, audio: Blob): Prom
     method: 'POST',
     headers: { 'content-type': 'application/octet-stream' },
     body: audio,
-  })
+  }, 10 * 60_000)
   const job = await aai<{ id: string }>(opts, '/v2/transcript', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -97,4 +99,14 @@ export function mergeSegments(
       })),
     )
     .sort((a, b) => a.startMs - b.startMs)
+}
+
+/** Etiqueta de hablante de un tramo: con varios tramos se prefija con su número (2A…). */
+export function segmentUtterances(segIndex: number, offsetMs: number, multi: boolean, utts: Utterance[]): Utterance[] {
+  return utts.map((u) => ({
+    speaker: multi ? `${segIndex + 1}${u.speaker}` : u.speaker,
+    startMs: u.startMs + offsetMs,
+    endMs: u.endMs + offsetMs,
+    text: u.text,
+  }))
 }

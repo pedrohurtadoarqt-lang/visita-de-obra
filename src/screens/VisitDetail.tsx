@@ -8,7 +8,17 @@ import { renameEverywhere } from '../lib/prompt'
 import { fmtTime } from '../lib/time'
 import type { Acta, PhotoRecord, Visit } from '../lib/types'
 
-export function VisitDetail({ id, onBack, onSettings }: { id: string; onBack: () => void; onSettings: () => void }) {
+export function VisitDetail({
+  id,
+  onBack,
+  onSettings,
+  onAddMore,
+}: {
+  id: string
+  onBack: () => void
+  onSettings: () => void
+  onAddMore: () => void
+}) {
   const [visit, setVisit] = useState<Visit | null>(null)
   const [photos, setPhotos] = useState<PhotoRecord[]>([])
   const [progress, setProgress] = useState('')
@@ -111,7 +121,7 @@ export function VisitDetail({ id, onBack, onSettings }: { id: string; onBack: ()
     </div>
   )
 
-  if (!visit.acta) {
+  if (!visit.acta || visit.addendum) {
     return (
       <div className="flex min-h-full flex-col bg-gray-100">
         <TopBar title={title} onBack={onBack} right={topRight} />
@@ -129,7 +139,10 @@ export function VisitDetail({ id, onBack, onSettings }: { id: string; onBack: ()
                     ? 'Transcribiendo y separando hablantes…'
                     : 'Redactando el acta con Claude…'}
               </p>
-              <p className="text-gray-600">Puede tardar unos minutos. Si cierras la app, seguirá donde lo dejó al volver.</p>
+              <p className="text-gray-600">
+                {visit.addendum ? 'Añadiendo lo nuevo al acta, sin perder tus cambios ni las firmas. ' : ''}
+                Puede tardar unos minutos. La pantalla se queda encendida mientras tanto; si se apaga o sales de la app, seguirá donde lo dejó al volver.
+              </p>
             </>
           )}
           {visit.status === 'pending' && (
@@ -216,6 +229,12 @@ export function VisitDetail({ id, onBack, onSettings }: { id: string; onBack: ()
     <div className="min-h-full bg-gray-100">
       <TopBar title={title} onBack={onBack} right={topRight} />
       <div className="space-y-4 p-4 pb-52">
+        <button
+          onClick={onAddMore}
+          className="flex h-16 w-full items-center justify-center gap-2 rounded-2xl border-2 border-gray-900 bg-white text-lg font-bold text-gray-900 active:bg-gray-100"
+        >
+          ➕ Añadir grabación o fotos
+        </button>
         <Card title="Datos de la obra">
           <Field label="Obra">
             <TextInput value={acta.obra.nombre} onChange={(e) => setActa((a) => ({ ...a, obra: { ...a.obra, nombre: e.target.value } }))} />

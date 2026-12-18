@@ -85,3 +85,25 @@ describe('código de configuración', () => {
     await expect(importCode(code, '9999')).rejects.toThrow('PIN')
   })
 })
+
+import { keepSignatures, mapPhotoIds } from '../prompt'
+import { segmentUtterances } from '../transcribe'
+describe('añadir contenido a una visita terminada', () => {
+  it('conserva las firmas al actualizar el acta, aunque el modelo omita al asistente', () => {
+    const prev = { ...base, asistentes: [{ hablante: 'A', nombre: 'Juan', rol: 'Arq', empresa: null, firma: 'data:image/png;base64,AAA', firmadoEn: 1 }, { hablante: 'B', nombre: 'Ana', rol: 'JO', empresa: null, firma: 'data:x', firmadoEn: 2 }] }
+    const upd = { ...base, asistentes: [{ hablante: '2A', nombre: 'juan ', rol: 'Arquitecto', empresa: null }] }
+    const out = keepSignatures(upd, prev)
+    expect(out.asistentes[0].firma).toBe('data:image/png;base64,AAA')
+    expect(out.asistentes[0].rol).toBe('Arquitecto')
+    expect(out.asistentes.map((a) => a.nombre)).toContain('Ana')
+  })
+  it('traduce ids de foto a referencias y vuelta', () => {
+    const there = mapPhotoIds(base, new Map([['p1', 'F1']]))
+    expect(there.secciones[0].fotos[0].id).toBe('F1')
+    expect(mapPhotoIds(there, new Map([['F1', 'p1']])).secciones[0].fotos[0].id).toBe('p1')
+  })
+  it('las intervenciones del tramo añadido llevan su desfase y prefijo', () => {
+    const out = segmentUtterances(1, 600000, true, [{ speaker: 'A', startMs: 1000, endMs: 2000, text: 'nuevo' }])
+    expect(out[0]).toMatchObject({ speaker: '2A', startMs: 601000 })
+  })
+})

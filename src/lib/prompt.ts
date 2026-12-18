@@ -153,3 +153,35 @@ export function renameEverywhere(acta: Acta, from: string, to: string): Acta {
     pendientes: acta.pendientes.map(r),
   }
 }
+
+export const UPDATE_INSTRUCTIONS = `Esta visita ya tenía un acta redactada y revisada por el usuario. Después se ha grabado más contenido (se indica desde qué minuto) y quizá se han hecho más fotos.
+
+Devuelve el acta COMPLETA actualizada con el mismo formato:
+- Parte del ACTA ACTUAL y respeta los cambios que hizo el usuario (nombres, textos, pies de foto, fotos eliminadas). No elimines ni reescribas contenido existente salvo que lo nuevo lo corrija o lo complete.
+- Integra lo nuevo en la sección que corresponda por tema, o crea secciones nuevas si son temas distintos. Añade los acuerdos y pendientes nuevos.
+- Las fotos ya colocadas deben seguir donde están. Coloca cada foto nueva exactamente una vez.
+- En la parte nueva, los hablantes pueden tener otras etiquetas: identifícalos por contexto con los asistentes ya conocidos.`
+
+/** Sustituye ids de foto por referencias (o al revés) en las secciones del acta. */
+export function mapPhotoIds(acta: Acta, map: Map<string, string>): Acta {
+  return {
+    ...acta,
+    secciones: acta.secciones.map((s) => ({ ...s, fotos: s.fotos.map((f) => ({ ...f, id: map.get(f.id) ?? f.id })) })),
+  }
+}
+
+/** Conserva las firmas ya hechas cuando el acta se regenera (se emparejan por nombre). */
+export function keepSignatures(updated: Acta, previous: Acta): Acta {
+  const norm = (x: string) => x.trim().toLowerCase()
+  const sig = new Map(previous.asistentes.filter((a) => a.firma).map((a) => [norm(a.nombre), a]))
+  const used = new Set<string>()
+  const asistentes = updated.asistentes.map((a) => {
+    const p = sig.get(norm(a.nombre))
+    if (!p) return a
+    used.add(norm(a.nombre))
+    return { ...a, firma: p.firma, firmadoEn: p.firmadoEn }
+  })
+  // Un asistente que ya había firmado no se pierde aunque el modelo lo omita.
+  for (const [k, p] of sig) if (!used.has(k)) asistentes.push(p)
+  return { ...updated, asistentes }
+}

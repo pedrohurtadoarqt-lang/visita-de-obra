@@ -2,7 +2,18 @@ import Anthropic from '@anthropic-ai/sdk'
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod'
 import type { Acta, PhotoRecord, Utterance } from './types'
 import { blobToBase64, resizeToJpeg } from './image'
-import { ActaSchema, SYSTEM_PROMPT, headerText, normalizePhotos, photoCaptionLine, transcriptText } from './prompt'
+import { fmtTime } from './time'
+import {
+  ActaSchema,
+  SYSTEM_PROMPT,
+  UPDATE_INSTRUCTIONS,
+  headerText,
+  keepSignatures,
+  mapPhotoIds,
+  normalizePhotos,
+  photoCaptionLine,
+  transcriptText,
+} from './prompt'
 
 const MAX_IMAGES = 90
 
@@ -17,18 +28,38 @@ export async function draftActa(opts: {
   durationMs: number
   utterances: Utterance[]
   photos: PhotoRecord[]
+  /** Acta ya revisada a la que se añade contenido grabado desde sinceMs. */
+  previous?: Acta
+  sinceMs?: number
   onStatus?: (s: string) => void
 }): Promise<Acta> {
   const { photos, utterances } = opts
   const refs = photos.map((p, i) => ({ ref: `F${i + 1}`, tMs: p.tMs, id: p.id, blob: p.blob }))
 
-  const content: Block[] = [
-    { type: 'text', text: headerText(opts.recordedAt, opts.durationMs, photos.length) },
-    { type: 'text', text: `TRANSCRIPCIÓN:\n${transcriptText(utterances) || '(sin audio transcrito)'}` },
-  ]
-  if (refs.length) content.push({ type: 'text', text: 'FOTOS DE LA VISITA:' })
+  const updating = Boolean(opts.previous)
+  const since = opts.sinceMs ?? 0
+  const toRef = new Map(refs.map((r) => [r.id, r.ref]))
+  const content: Block[] = [{ type: 'text', text: headerText(opts.recordedAt, opts.durationMs, photos.length) }]
+  if (updating) {
+    const prev = { ...mapPhotoIds(opts.previous!, toRef), asistentes: opts.previous!.asistentes.map(({ firma: _f, firmadoEn: _t, ...a }) => a) }
+    content.push({ type: 'text', text: UPDATE_INSTRUCTIONS })
+    content.push({ type: 'text', text: `ACTA ACTUAL (JSON):\n${JSON.stringify(prev)}` })
+    content.push({
+      type: 'text',
+      text: `TRANSCRIPCIÓN ANTERIOR (ya recogida en el acta, solo como contexto):\n${transcriptText(utterances.filter((u) => u.startMs < since)) || '(vacía)'}`,
+    })
+    content.push({
+      type: 'text',
+      text: `TRANSCRIPCIÓN NUEVA (desde ${fmtTime(since)}):\n${transcriptText(utterances.filter((u) => u.startMs >= since)) || '(sin audio nuevo)'}`,
+    })
+  } else {
+    content.push({ type: 'text', text: `TRANSCRIPCIÓN:\n${transcriptText(utterances) || '(sin audio transcrito)'}` })
+  }
+  // Al actualizar, solo se envían las imágenes nuevas: las anteriores ya están colocadas.
+  const withImage = updating ? refs.filter((r) => r.tMs >= since) : refs
+  if (withImage.length) content.push({ type: 'text', text: updating ? 'FOTOS NUEVAS:' : 'FOTOS DE LA VISITA:' })
   opts.onStatus?.('Preparando fotos…')
-  for (const [i, p] of refs.entries()) {
+  for (const [i, p] of withImage.entries()) {
     content.push({ type: 'text', text: photoCaptionLine(p, utterances) })
     if (i < MAX_IMAGES) {
       // Versión reducida solo para el análisis: el acta usa la foto de 1200 px.
@@ -38,7 +69,9 @@ export async function draftActa(opts: {
   }
   content.push({
     type: 'text',
-    text: 'Redacta el acta de esta visita siguiendo las instrucciones. Usa los ids de foto exactamente como aparecen (F1, F2…).',
+    text: updating
+      ? 'Devuelve el acta completa actualizada. Usa los ids de foto exactamente como aparecen (F1, F2…).'
+      : 'Redacta el acta de esta visita siguiendo las instrucciones. Usa los ids de foto exactamente como aparecen (F1, F2…).',
   })
 
   const client = new Anthropic({ apiKey: opts.apiKey, dangerouslyAllowBrowser: true, maxRetries: 3 })
@@ -80,5 +113,6 @@ export async function draftActa(opts: {
     ...s,
     fotos: s.fotos.map((f) => ({ ...f, id: byRef.get(f.id.trim().toUpperCase()) ?? f.id })),
   }))
-  return normalizePhotos(parsed, photos.map((p) => ({ id: p.id, tMs: p.tMs })))
+  const result = normalizePhotos(parsed, photos.map((p) => ({ id: p.id, tMs: p.tMs })))
+  return updating ? keepSignatures(result, opts.previous!) : result
 }
